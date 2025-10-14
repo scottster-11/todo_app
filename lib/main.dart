@@ -2,9 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:todo_app/sign_in/sign_in_page.dart';
 
-Future<void> main() async {
-  //WidgetsFlutterBinding.ensureInitialized();
-  //await Firebase.initializeApp();
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    options: const FirebaseOptions(
+    apiKey: "AIzaSyCtsTnOEPfvrl_DkWFK2tXXNVdS3XlmBtc",
+    authDomain: "vedppa-7f456.firebaseapp.com",
+    projectId: "vedppa-7f456",
+    storageBucket: "vedppa-7f456.firebasestorage.app",
+    messagingSenderId: "996691625775",
+    appId: "1:996691625775:web:16c78290bfb61e611f83da",
+    ),
+  );
   runApp(const MainApp());
 }
 
