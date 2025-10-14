@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../data/model/todo.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -21,7 +22,7 @@ class _HomePageState extends State<HomePage> {
       await FirebaseFirestore.instance.collection('todos').add({
         'text': text,
         'createdAt': FieldValue.serverTimestamp(),
-        'userID': FirebaseAuth.instance.currentUser?.uid,
+        'userId': FirebaseAuth.instance.currentUser?.uid,
       });
       _controller.clear();
       ScaffoldMessenger.of(context).showSnackBar(
@@ -29,7 +30,7 @@ class _HomePageState extends State<HomePage> {
       );
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error: e')),
+        SnackBar(content: Text('Error: $e')),
       );
     } finally {
       setState(() => _isLoading = false);
@@ -38,6 +39,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    final userId = FirebaseAuth.instance.currentUser?.uid;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Home Page'),
@@ -50,27 +52,76 @@ class _HomePageState extends State<HomePage> {
           ),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
+      body: SafeArea(
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.start,
           children: [
-            TextField(
-              controller: _controller,
-              decoration: const InputDecoration(
-                labelText: 'Todo Title',
-                border: OutlineInputBorder(),
-              ),
-              onSubmitted: (_) => _addTodo(),
+            Expanded(
+              child: userId == null
+                  ? const Center(child: Text('Not signed in'))
+                  : StreamBuilder<QuerySnapshot>(
+                      stream: FirebaseFirestore.instance
+                          .collection('todos')
+                          .where('userId', isEqualTo: userId)
+                          .orderBy('createdAt', descending: true)
+                          .snapshots(),
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState == ConnectionState.waiting) {
+                          return const Center(child: CircularProgressIndicator());
+                        }
+                        if (snapshot.hasError) {
+                          return Center(child: SelectableText('Error: ${snapshot.error}'));
+                        }
+                        if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                          return const Center(child: Text('No todos yet'));
+                        }
+                        final todos = snapshot.data!.docs
+                            .map((doc) => Todo.fromFirestore(doc))
+                            .toList();
+                        return ListView.builder(
+                          reverse: false,
+                          itemCount: todos.length,
+                          itemBuilder: (context, index) {
+                            final todo = todos[index];
+                            return ListTile(
+                              title: Text(todo.text),
+                              subtitle: Text(
+                                'Created: ${todo.createdAt.toDate().toLocal()}',
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
             ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _isLoading ? null : _addTodo,
-                child: _isLoading
-                    ? const CircularProgressIndicator(color: Colors.white)
-                    : const Text('Add Todo'),
+            Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _controller,
+                      decoration: const InputDecoration(
+                        labelText: 'Todo Title',
+                        border: OutlineInputBorder(),
+                      ),
+                      onSubmitted: (_) => _addTodo(),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    height: 48,
+                    child: ElevatedButton(
+                      onPressed: _isLoading ? null : _addTodo,
+                      child: _isLoading
+                          ? const SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                            )
+                          : const Text('Add'),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
