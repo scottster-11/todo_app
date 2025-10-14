@@ -1,5 +1,7 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:todo_app/home/home_page.dart';
 import 'package:todo_app/sign_in/sign_in_page.dart';
 
 void main() async {
@@ -23,7 +25,23 @@ class MainApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      home: SignInPage()
+      home: StreamBuilder(
+        stream: FirebaseAuth.instance.authStateChanges(),
+        builder: (context, asyncSnapshot) {
+          if (asyncSnapshot.connectionState == ConnectionState.waiting) {
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
+          }
+          if (asyncSnapshot.hasData && asyncSnapshot.data != null) {
+            // User is signed in
+            return const HomePage();
+            
+          }
+          // User is not signed in
+          return SignInPage();
+        }
+      )
     );
   }
 }

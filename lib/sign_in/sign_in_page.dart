@@ -124,6 +124,7 @@ class _SignInPageState extends State<SignInPage> {
                     )
                   : const Text('Sign In'),
             ),
+            const SizedBox(height: 16),
             ElevatedButton(
               onPressed: () {
                 Navigator.of(context).push(
