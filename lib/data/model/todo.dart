@@ -1,22 +1,26 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+
 class Todo {
-  final String text;
-  final String userId;
-  final Timestamp createdAt;
+  final String? text;
+  final String? userId;
+  final Timestamp? createdAt;
+  final Timestamp? completedAt;
 
   const Todo({
     required this.text,
     required this.userId,
     required this.createdAt,
+    this.completedAt,
   });
 
   factory Todo.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>;
     return Todo(
-      text: data['text'] as String,
-      userId: data['userId'] as String,
-      createdAt: data['createdAt'] as Timestamp,
+      text: data['text'] as String?,
+      userId: data['userId'] as String?,
+      createdAt: data['createdAt'] as Timestamp?,
+      completedAt: data['completedAt'] as Timestamp?,
     );
   }
 
@@ -25,6 +29,7 @@ class Todo {
       'text': text,
       'userId': userId,
       'createdAt': createdAt,
+      if (completedAt != null) 'completedAt': completedAt,
     };
   }
 }

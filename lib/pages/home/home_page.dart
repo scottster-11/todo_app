@@ -75,17 +75,44 @@ class _HomePageState extends State<HomePage> {
                           return const Center(child: Text('No todos yet'));
                         }
                         final todos = snapshot.data!.docs
-                            .map((doc) => Todo.fromFirestore(doc))
+                            .map((doc) => MapEntry(doc, Todo.fromFirestore(doc)))
                             .toList();
                         return ListView.builder(
                           reverse: false,
                           itemCount: todos.length,
                           itemBuilder: (context, index) {
-                            final todo = todos[index];
+                            final doc = todos[index].key;
+                            final todo = todos[index].value;
+                            final isCompleted = todo.completedAt != null;
                             return ListTile(
-                              title: Text(todo.text),
+                              title: Text(
+                                todo.text ?? '',
+                                style: isCompleted
+                                    ? const TextStyle(
+                                        decoration: TextDecoration.lineThrough,
+                                        color: Colors.grey,
+                                      )
+                                    : null,
+                              ),
                               subtitle: Text(
-                                'Created: ${todo.createdAt.toDate().toLocal()}',
+                                'Created: ${todo.createdAt?.toDate().toLocal()}' +
+                                    (isCompleted
+                                        ? '\nCompleted: ${todo.completedAt?.toDate().toLocal()}'
+                                        : ''),
+                              ),
+                              trailing: Checkbox(
+                                value: isCompleted,
+                                onChanged: (checked) async {
+                                  if (checked == true && !isCompleted) {
+                                    await doc.reference.update({
+                                      'completedAt': FieldValue.serverTimestamp(),
+                                    });
+                                  } else if (checked == false && isCompleted) {
+                                    await doc.reference.update({
+                                      'completedAt': FieldValue.delete(),
+                                    });
+                                  }
+                                },
                               ),
                             );
                           },
