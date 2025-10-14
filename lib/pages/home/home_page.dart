@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:intl/intl.dart';
 import '../../data/model/todo.dart';
 
 class HomePage extends StatefulWidget {
@@ -25,9 +26,7 @@ class _HomePageState extends State<HomePage> {
         'userId': FirebaseAuth.instance.currentUser?.uid,
       });
       _controller.clear();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Todo added!')),
-      );
+      // ...existing code...
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Error: $e')),
@@ -46,6 +45,7 @@ class _HomePageState extends State<HomePage> {
         actions: [
           IconButton(
             icon: const Icon(Icons.logout),
+            tooltip: 'Sign Out',
             onPressed: () async {
               await FirebaseAuth.instance.signOut();
             },
@@ -53,104 +53,119 @@ class _HomePageState extends State<HomePage> {
         ],
       ),
       body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: userId == null
-                  ? const Center(child: Text('Not signed in'))
-                  : StreamBuilder<QuerySnapshot>(
-                      stream: FirebaseFirestore.instance
-                          .collection('todos')
-                          .where('userId', isEqualTo: userId)
-                          .orderBy('createdAt', descending: true)
-                          .snapshots(),
-                      builder: (context, snapshot) {
-                        if (snapshot.connectionState == ConnectionState.waiting) {
-                          return const Center(child: CircularProgressIndicator());
-                        }
-                        if (snapshot.hasError) {
-                          return Center(child: SelectableText('Error: ${snapshot.error}'));
-                        }
-                        if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
-                          return const Center(child: Text('No todos yet'));
-                        }
-                        final todos = snapshot.data!.docs
-                            .map((doc) => MapEntry(doc, Todo.fromFirestore(doc)))
-                            .toList();
-                        return ListView.builder(
-                          reverse: false,
-                          itemCount: todos.length,
-                          itemBuilder: (context, index) {
-                            final doc = todos[index].key;
-                            final todo = todos[index].value;
-                            final isCompleted = todo.completedAt != null;
-                            return ListTile(
-                              title: Text(
-                                todo.text ?? '',
-                                style: isCompleted
-                                    ? const TextStyle(
-                                        decoration: TextDecoration.lineThrough,
-                                        color: Colors.grey,
-                                      )
-                                    : null,
-                              ),
-                              subtitle: Text(
-                                'Created: ${todo.createdAt?.toDate().toLocal()}' +
-                                    (isCompleted
-                                        ? '\nCompleted: ${todo.completedAt?.toDate().toLocal()}'
-                                        : ''),
-                              ),
-                              trailing: Checkbox(
-                                value: isCompleted,
-                                onChanged: (checked) async {
-                                  if (checked == true && !isCompleted) {
-                                    await doc.reference.update({
-                                      'completedAt': FieldValue.serverTimestamp(),
-                                    });
-                                  } else if (checked == false && isCompleted) {
-                                    await doc.reference.update({
-                                      'completedAt': FieldValue.delete(),
-                                    });
-                                  }
-                                },
-                              ),
-                            );
+        child: userId == null
+            ? const Center(child: Text('Not signed in'))
+            : StreamBuilder<QuerySnapshot>(
+                stream: FirebaseFirestore.instance
+                    .collection('todos')
+                    .where('userId', isEqualTo: userId)
+                    .orderBy('createdAt', descending: true)
+                    .snapshots(),
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (snapshot.hasError) {
+                    return Center(child: SelectableText('Error: ${snapshot.error}'));
+                  }
+                  if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+                    return const Center(child: Text('No todos yet'));
+                  }
+                  final todos = snapshot.data!.docs
+                      .map((doc) => MapEntry(doc, Todo.fromFirestore(doc)))
+                      .toList();
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                    child: ListView.builder(
+                      padding: const EdgeInsets.only(bottom: 80),
+                      reverse: false,
+                      itemCount: todos.length,
+                      itemBuilder: (context, index) {
+                        final doc = todos[index].key;
+                        final todo = todos[index].value;
+                        final isCompleted = todo.completedAt != null;
+                        return InkWell(
+                          onTap: () async {
+                            if (!isCompleted) {
+                              await doc.reference.update({
+                                'completedAt': FieldValue.serverTimestamp(),
+                              });
+                            } else {
+                              await doc.reference.update({
+                                'completedAt': FieldValue.delete(),
+                              });
+                            }
                           },
+                          child: ListTile(
+                            leading: Checkbox(
+                              value: isCompleted,
+                              activeColor: Colors.deepPurple,
+                              onChanged: null, // Disable direct tap on checkbox
+                            ),
+                            title: Text(
+                              todo.text ?? '',
+                              style: isCompleted
+                                  ? const TextStyle(
+                                      decoration: TextDecoration.lineThrough,
+                                      color: Colors.grey,
+                                    )
+                                  : null,
+                            ),
+                            subtitle: todo.createdAt != null
+                                ? Text(
+                                    DateFormat.yMMMd().format(todo.createdAt!.toDate().toLocal())
+                                  )
+                                : null,
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  icon: const Icon(Icons.delete_outline, color: Colors.grey),
+                                  tooltip: 'Delete',
+                                  onPressed: () async {
+                                    await doc.reference.delete();
+                                  },
+                                ),
+                              ],
+                            ),
+                          ),
                         );
+                          // ...existing code...
                       },
                     ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _controller,
-                      decoration: const InputDecoration(
-                        labelText: 'Todo Title',
-                        border: OutlineInputBorder(),
-                      ),
-                      onSubmitted: (_) => _addTodo(),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    height: 48,
-                    child: ElevatedButton(
-                      onPressed: _isLoading ? null : _addTodo,
-                      child: _isLoading
-                          ? const SizedBox(
-                              width: 24,
-                              height: 24,
-                              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                            )
-                          : const Text('Add'),
-                    ),
-                  ),
-                ],
+                  );
+                },
+              ),
+      ),
+      bottomNavigationBar: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _controller,
+                decoration: const InputDecoration(
+                  labelText: 'Todo Title',
+                  border: OutlineInputBorder(),
+                ),
+                onSubmitted: (_) => _addTodo(),
               ),
             ),
+            const SizedBox(width: 8),
+            _isLoading
+                ? const SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: Center(
+                      child: CircularProgressIndicator(color: Colors.blue, strokeWidth: 2),
+                    ),
+                  )
+                : IconButton(
+                    icon: const Icon(Icons.add, size: 32),
+                    color: Colors.deepPurple,
+                    onPressed: _addTodo,
+                    tooltip: 'Add Todo',
+                  ),
           ],
         ),
       ),
