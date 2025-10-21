@@ -2,12 +2,14 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 
 class Todo {
+  final DocumentReference reference;
   final String? text;
   final String? userId;
   final Timestamp? createdAt;
   final Timestamp? completedAt;
 
   const Todo({
+    required this.reference,
     required this.text,
     required this.userId,
     required this.createdAt,
@@ -17,6 +19,7 @@ class Todo {
   factory Todo.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>;
     return Todo(
+      reference: doc.reference,
       text: data['text'] as String?,
       userId: data['userId'] as String?,
       createdAt: data['createdAt'] as Timestamp?,
