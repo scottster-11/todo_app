@@ -20,10 +20,18 @@ class _HomePageState extends State<HomePage> {
   StreamSubscription<List<Todo>>? _serverTodosStream;
   List<Todo> _serverTodos = [];
   List<Todo> _displayTodos = [];
+  bool _sortOrderDescending = true;
 
   void filterTodos() {
     final filter = _searchController.text;
-    setState(() => _displayTodos = _serverTodos.where((todo) => todo.text?.contains(filter) == true).toList());
+    setState(
+      () => _displayTodos = _serverTodos.where((todo) => todo.text?.contains(filter) == true).toList()
+        ..sort(
+          (a, b) => _sortOrderDescending
+              ? (b.createdAt ?? Timestamp.now()).compareTo(a.createdAt ?? Timestamp.now())
+              : (a.createdAt ?? Timestamp.now()).compareTo(b.createdAt ?? Timestamp.now()),
+        ),
+    );
   }
 
   bool _isLoading = false;
@@ -96,9 +104,16 @@ class _HomePageState extends State<HomePage> {
         children: [
           TextField(
             controller: _searchController,
-            decoration: const InputDecoration(
-              labelText: 'Todo Title',
-              border: OutlineInputBorder(),
+            decoration: InputDecoration(
+              labelText: 'Search...',
+              border: const OutlineInputBorder(),
+              suffixIcon: IconButton(
+                icon: Icon(_sortOrderDescending ? Icons.arrow_downward : Icons.arrow_upward),
+                onPressed: () {
+                  setState(() => _sortOrderDescending = !_sortOrderDescending);
+                  filterTodos();
+                },
+              ),
             ),
             onSubmitted: (_) => _addTodo(),
             onChanged: (value) => filterTodos(),
