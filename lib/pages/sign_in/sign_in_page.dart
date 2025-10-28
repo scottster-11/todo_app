@@ -84,16 +84,18 @@ class _SignInPageState extends State<SignInPage> {
             const SizedBox(height: 48),
             TextField(
               controller: _emailController,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Email',
                 border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.email_outlined),
+                prefixIconColor: Theme.of(context).colorScheme.primary,
               ),
               keyboardType: TextInputType.emailAddress,
             ),
             const SizedBox(height: 16),
             TextField(
               controller: _passwordController,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Password',
                 border: OutlineInputBorder(),
               ),
@@ -122,7 +124,15 @@ class _SignInPageState extends State<SignInPage> {
                         strokeWidth: 2,
                       ),
                     )
-                  : const Text('Sign In'),
+                  
+                  : Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.login),
+                      SizedBox(width: 8),
+                      const Text('Sign In'),
+                    ],
+                  ),
             ),
             const SizedBox(height: 16),
             ElevatedButton(
