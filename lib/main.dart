@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:todo_app/pages/home/home_page.dart';
 import 'package:todo_app/pages/sign_in/sign_in_page.dart';
 
@@ -28,10 +29,12 @@ class MainApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorSchemeSeed: Colors.deepPurple,
+        textTheme: GoogleFonts.robotoTextTheme(),
       ),
       darkTheme: ThemeData(
         brightness: Brightness.dark,
         colorSchemeSeed: const Color.fromARGB(255, 173, 147, 216),
+        textTheme: GoogleFonts.robotoTextTheme().apply(bodyColor: Colors.white),
       ),
       themeMode: ThemeMode.system,
       title: 'Todo App',
