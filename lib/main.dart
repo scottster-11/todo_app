@@ -26,6 +26,14 @@ class MainApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        colorSchemeSeed: Colors.deepPurple,
+      ),
+      darkTheme: ThemeData(
+        brightness: Brightness.dark,
+        colorSchemeSeed: const Color.fromARGB(255, 173, 147, 216),
+      ),
+      themeMode: ThemeMode.system,
       title: 'Todo App',
       home: StreamBuilder(
         stream: FirebaseAuth.instance.authStateChanges(),
