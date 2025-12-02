@@ -7,6 +7,7 @@ class Todo {
   final String? userId;
   final Timestamp? createdAt;
   final Timestamp? completedAt;
+  final Timestamp? dueAt;
 
   const Todo({
     required this.reference,
@@ -14,6 +15,7 @@ class Todo {
     required this.userId,
     required this.createdAt,
     this.completedAt,
+    this.dueAt,
   });
 
   factory Todo.fromFirestore(DocumentSnapshot doc) {
@@ -24,6 +26,7 @@ class Todo {
       userId: data['userId'] as String?,
       createdAt: data['createdAt'] as Timestamp?,
       completedAt: data['completedAt'] as Timestamp?,
+      dueAt: data['dueAt'] as Timestamp?,
     );
   }
 
@@ -33,6 +36,7 @@ class Todo {
       'userId': userId,
       'createdAt': createdAt,
       if (completedAt != null) 'completedAt': completedAt,
+      if (dueAt != null) 'dueAt': dueAt,
     };
   }
 }

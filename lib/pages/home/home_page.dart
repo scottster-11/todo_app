@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
+import 'package:todo_app/pages/details/details_page.dart';
 import '../../data/model/todo.dart';
 
 class HomePage extends StatefulWidget {
@@ -164,6 +165,20 @@ class _HomePageState extends State<HomePage> {
                           tooltip: 'Delete',
                           onPressed: () async {
                             await todo.reference.delete();
+                          },
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.more_vert, color: Colors.grey),
+      
+                          onPressed: ()  {
+                            Navigator.push(
+                              context,
+                               MaterialPageRoute(
+                              builder:(context) => DetailsPage(
+                                todo: todo,
+                                ),
+                              )
+                            );
                           },
                         ),
                       ],
