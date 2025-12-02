@@ -1,6 +1,11 @@
+import 'package:app_settings/app_settings.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:todo_app/data/model/todo.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:timezone/timezone.dart' as tz;
+
+final flutterLocalNotificationsPlugin = FlutterLocalNotificationsPlugin();
 
 class DetailsPage extends StatefulWidget {
   const DetailsPage({
@@ -25,6 +30,60 @@ class _DetailsPageState extends State<DetailsPage> {
       _selectedDueDate = widget.todo.dueAt!.toDate();
     }
   }
+
+Future<void> _scheduleNotification(
+    String todoId,
+    DateTime dueDate,
+    String text,
+  ) async {
+    final tzDateTime = tz.TZDateTime.from(dueDate, tz.local);
+    await flutterLocalNotificationsPlugin.zonedSchedule(
+      todoId.hashCode,
+      'Task due',
+      text,
+      tzDateTime,
+      const NotificationDetails(
+        android: AndroidNotificationDetails(
+          'general_channel',
+          'General Notifications',
+        ),
+      ),
+      androidScheduleMode: AndroidScheduleMode.inexact,
+      matchDateTimeComponents: DateTimeComponents.dateAndTime,
+    );
+  }
+
+Future<void> _initializeNotifications() async {
+    final initializationSettingsAndroid = AndroidInitializationSettings('@mipmap/ic_launcher');
+    final InitializationSettings initializationSettings = InitializationSettings(
+      android: initializationSettingsAndroid,
+    );
+    await flutterLocalNotificationsPlugin.initialize(
+      initializationSettings,
+    );
+  }
+
+void _showPermissionDeniedSnackbar(BuildContext context) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'You need to enable notifications to set due date.',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.white),
+        ),
+        backgroundColor: Colors.redAccent,
+        duration: Duration(seconds: 10),
+        action: SnackBarAction(
+          label: 'Open Settings',
+          textColor: Colors.white,
+          onPressed: () {
+            AppSettings.openAppSettings(
+              type: AppSettingsType.notification,
+            );
+          },
+        ),
+      ),
+    );
+}
 
   Future<void> _selectDateTime(BuildContext context) async {
     final DateTime? pickedDate = await showDatePicker(
@@ -61,8 +120,29 @@ class _DetailsPageState extends State<DetailsPage> {
     }
   }
 
+Future<bool> _requestNotificationPermission() async {
+    final isGranted = await flutterLocalNotificationsPlugin
+            .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+            ?.requestNotificationsPermission() ??
+        false;
+    return isGranted;
+  }
+
   Future<void> _updateDueDate(DateTime dueDate) async {
     try {
+      final isGranted = await _requestNotificationPermission();
+
+      if (!isGranted) {
+                        _showPermissionDeniedSnackbar(context);
+                        return;
+                      }
+
+      await _initializeNotifications();
+      await _scheduleNotification(
+                        widget.todo.reference.id,
+                        dueDate,
+                        widget.todo.text ?? '',
+                      );
       await widget.todo.reference.update({
         'dueAt': Timestamp.fromDate(dueDate),
       });
