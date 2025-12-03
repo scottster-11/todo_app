@@ -89,7 +89,7 @@ class _SignInPageState extends State<SignInPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const Text(
-                      'Todo App Yay',
+                      'Vedppa',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 32,
