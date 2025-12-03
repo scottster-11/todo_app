@@ -192,65 +192,91 @@ class _HomePageState extends State<HomePage> {
                           )
                         : null,
                     child: ListTile(
-                    leading: Checkbox(
-                      value: isCompleted,
-                      activeColor: Colors.deepPurple,
-                      onChanged: null, // Disable direct tap on checkbox
-                    ),
-                    title: Row(
-                      children: [
-                        if (todo.priority == true)
-                          const Padding(
-                            padding: EdgeInsets.only(right: 4),
-                            child: Icon(
-                              Icons.priority_high_outlined,
-                              color: Colors.grey,
-                              size: 20,
+                      leading: Checkbox(
+                        value: isCompleted,
+                        activeColor: Theme.of(context).colorScheme.primary,
+                        onChanged: null, // Disable direct tap on checkbox
+                      ),
+                      title: Row(
+                        children: [
+                          if (todo.priority == true)
+                            const Padding(
+                              padding: EdgeInsets.only(right: 4),
+                              child: Icon(
+                                Icons.priority_high_outlined,
+                                color: Colors.grey,
+                                size: 20,
+                              ),
+                            ),
+                          Expanded(
+                            child: Text(
+                              todo.text ?? '',
+                              style: isCompleted
+                                  ? const TextStyle(
+                                      decoration: TextDecoration.lineThrough,
+                                      color: Colors.grey,
+                                    )
+                                  : null,
                             ),
                           ),
-                        Expanded(
-                          child: Text(
-                            todo.text ?? '',
-                            style: isCompleted
-                                ? const TextStyle(
-                                    decoration: TextDecoration.lineThrough,
-                                    color: Colors.grey,
-                                  )
-                                : null,
+                        ],
+                      ),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (todo.createdAt != null)
+                            Text(DateFormat.yMMMd().format(todo.createdAt!.toDate().toLocal())),
+                          FutureBuilder<DocumentSnapshot>(
+                            future: todo.reference.get(),
+                            builder: (context, snapshot) {
+                              final data = snapshot.data?.data() as Map<String, dynamic>?;
+                              final location = data != null ? data['location'] as String? : null;
+                              if (location != null && location.isNotEmpty) {
+                                return Row(
+                                  children: [
+                                    const Icon(Icons.place, size: 16, color: Colors.grey),
+                                    const SizedBox(width: 4),
+                                    Flexible(
+                                      child: Text(
+                                        location,
+                                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey[700]),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              }
+                              return const SizedBox.shrink();
+                            },
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.delete_outline, color: Colors.grey),
+                            tooltip: 'Delete',
+                            onPressed: () async {
+                              await todo.reference.delete();
+                            },
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.more_vert, color: Colors.grey),
+                            onPressed: ()  {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder:(context) => DetailsPage(
+                                    todo: todo,
+                                  ),
+                                )
+                              );
+                            },
+                          ),
+                        ],
+                      ),
                     ),
-                    subtitle: todo.createdAt != null
-                        ? Text(DateFormat.yMMMd().format(todo.createdAt!.toDate().toLocal()))
-                        : null,
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          icon: const Icon(Icons.delete_outline, color: Colors.grey),
-                          tooltip: 'Delete',
-                          onPressed: () async {
-                            await todo.reference.delete();
-                          },
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.more_vert, color: Colors.grey),
-      
-                          onPressed: ()  {
-                            Navigator.push(
-                              context,
-                               MaterialPageRoute(
-                              builder:(context) => DetailsPage(
-                                todo: todo,
-                                ),
-                              )
-                            );
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
                   ),
                 );
                 // ...existing code...

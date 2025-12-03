@@ -30,6 +30,8 @@ class _DetailsPageState extends State<DetailsPage> {
 
   final TextEditingController _linkController = TextEditingController();
   final TextEditingController _locationController = TextEditingController();
+  
+  bool _isEditingName = false;
 
   // Available colors for tasks with their names
   final Map<String, Color> _availableColors = {
@@ -145,6 +147,257 @@ class _DetailsPageState extends State<DetailsPage> {
       },
     );
     nameController.dispose();
+  }
+
+  Future<void> _showEditCategoriesDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          title: const Text('Edit Categories'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: StreamBuilder<QuerySnapshot>(
+              stream: FirebaseFirestore.instance
+                  .collection('categories')
+                  .orderBy('createdAt')
+                  .snapshots(),
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return Text('Error: ${snapshot.error}');
+                }
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final docs = snapshot.data?.docs ?? [];
+                if (docs.isEmpty) {
+                  return const Center(
+                    child: Text('No categories yet. Create one to get started!'),
+                  );
+                }
+                return ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: docs.length,
+                  itemBuilder: (context, index) {
+                    final doc = docs[index];
+                    final name = doc['name'] as String? ?? 'Unnamed';
+                    final colorValue = doc['colorValue'] as int?;
+                    final color = colorValue != null ? Color(colorValue) : Colors.grey;
+                    
+                    return Card(
+                      margin: const EdgeInsets.symmetric(vertical: 4),
+                      child: ListTile(
+                        leading: Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: color,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.grey),
+                          ),
+                        ),
+                        title: Text(name),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              icon: const Icon(Icons.edit, size: 20),
+                              onPressed: () async {
+                                await _showEditCategoryDialog(doc.id, name, color);
+                              },
+                              tooltip: 'Edit',
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.delete, size: 20),
+                              onPressed: () async {
+                                await _deleteCategory(doc.id);
+                              },
+                              tooltip: 'Delete',
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Close'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _showEditCategoryDialog(String categoryId, String currentName, Color currentColor) async {
+    final TextEditingController nameController = TextEditingController(text: currentName);
+    Color? selectedDialogColor = currentColor;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setState) {
+            return AlertDialog(
+              title: const Text('Edit Category'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: nameController,
+                    decoration: const InputDecoration(
+                      labelText: 'Category Name',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<Color>(
+                    decoration: const InputDecoration(
+                      border: OutlineInputBorder(),
+                      hintText: 'Select a color',
+                    ),
+                    value: selectedDialogColor,
+                    items: _availableColors.entries.map((entry) {
+                      return DropdownMenuItem<Color>(
+                        value: entry.value,
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 24,
+                              height: 24,
+                              decoration: BoxDecoration(
+                                color: entry.value,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: Colors.grey),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Text(entry.key),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                    onChanged: (c) {
+                      setState(() {
+                        selectedDialogColor = c;
+                      });
+                    },
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: () async {
+                    final name = nameController.text.trim();
+                    if (name.isEmpty || selectedDialogColor == null) return;
+                    Navigator.of(ctx).pop();
+                    await _updateCategory(categoryId, name, selectedDialogColor!);
+                  },
+                  child: const Text('Save'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+    nameController.dispose();
+  }
+
+  Future<void> _updateCategory(String categoryId, String name, Color color) async {
+    try {
+      await FirebaseFirestore.instance.collection('categories').doc(categoryId).update({
+        'name': name,
+        'colorValue': color.value,
+      });
+      // Update todos that use this category
+      final todosQuery = await FirebaseFirestore.instance
+          .collection('todos')
+          .where('categoryId', isEqualTo: categoryId)
+          .get();
+      for (final doc in todosQuery.docs) {
+        await doc.reference.update({'colorValue': color.value});
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Category updated')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error updating category: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _deleteCategory(String categoryId) async {
+    final shouldDelete = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          title: const Text('Delete Category'),
+          content: const Text('Are you sure you want to delete this category? Tasks using this category will have it removed.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Delete'),
+            ),
+          ],
+        );
+      },
+    );
+    
+    if (shouldDelete != true) return;
+    
+    try {
+      // Remove category from todos
+      final todosQuery = await FirebaseFirestore.instance
+          .collection('todos')
+          .where('categoryId', isEqualTo: categoryId)
+          .get();
+      for (final doc in todosQuery.docs) {
+        await doc.reference.update({
+          'categoryId': FieldValue.delete(),
+          'colorValue': FieldValue.delete(),
+        });
+      }
+      // Delete the category
+      await FirebaseFirestore.instance.collection('categories').doc(categoryId).delete();
+      if (mounted) {
+        setState(() {
+          if (_selectedCategoryId == categoryId) {
+            _selectedCategoryId = null;
+          }
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Category deleted')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error deleting category: $e')),
+        );
+      }
+    }
   }
 
   @override
@@ -363,6 +616,59 @@ Future<bool> _requestNotificationPermission() async {
     }
   }
 
+  Future<void> _showLocationDialog(BuildContext context, String? currentLocation) async {
+    final TextEditingController dialogController = TextEditingController(text: currentLocation ?? '');
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          title: const Text('Edit Location'),
+          content: TextField(
+            controller: dialogController,
+            decoration: const InputDecoration(
+              hintText: 'Enter a location',
+              border: OutlineInputBorder(),
+            ),
+            autofocus: true,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final location = dialogController.text.trim();
+                try {
+                  if (location.isEmpty) {
+                    await widget.todo.reference.update({'location': FieldValue.delete()});
+                  } else {
+                    await widget.todo.reference.update({'location': location});
+                  }
+                  if (mounted) {
+                    Navigator.of(ctx).pop();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(location.isEmpty ? 'Location cleared' : 'Location updated')),
+                    );
+                  }
+                } catch (e) {
+                  if (mounted) {
+                    Navigator.of(ctx).pop();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Error updating location: $e')),
+                    );
+                  }
+                }
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        );
+      },
+    );
+    dialogController.dispose();
+  }
+
   Future<void> _addSubtask(String text) async {
     if (text.trim().isEmpty) return;
     try {
@@ -430,56 +736,206 @@ Future<bool> _requestNotificationPermission() async {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-        appBar: AppBar(
-          title: const Text('Todo Details'),
-        ),
-        body: SingleChildScrollView(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Todo Name Section
+    return GestureDetector(
+      onTap: () {
+        // Close editing when tapping outside
+        if (_isEditingName) {
+          setState(() {
+            _isEditingName = false;
+          });
+        }
+      },
+      child: Scaffold(
+          appBar: AppBar(
+            title: const Text('Todo Details'),
+          ),
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+              // Todo Name & Due Date Section (Combined)
               Card(
                 elevation: 2,
                 child: Padding(
                   padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Row(
                     children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.edit_note,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                          const SizedBox(width: 12),
-                          Text(
-                            'Todo Name',
-                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      TextField(
-                        controller: _nameController,
-                        decoration: const InputDecoration(
-                          hintText: 'Enter todo name',
-                          border: OutlineInputBorder(),
-                        ),
-                        maxLines: 1,
-                        onChanged: (value) async {
-                          if (value.trim().isEmpty) return;
-                          try {
-                            await widget.todo.reference.update({
-                              'text': value,
-                            });
-                          } catch (e) {
-                            // Silent fail for auto-save
-                          }
-                        },
+                      Expanded(
+                        child: _isEditingName
+                            ? Row(
+                                children: [
+                                  Expanded(
+                                    child: TextField(
+                                      controller: _nameController,
+                                      decoration: const InputDecoration(
+                                        hintText: 'Enter todo name',
+                                        border: InputBorder.none,
+                                      ),
+                                      maxLines: 1,
+                                      autofocus: true,
+                                      onChanged: (value) async {
+                                        if (value.trim().isEmpty) return;
+                                        try {
+                                          await widget.todo.reference.update({
+                                            'text': value,
+                                          });
+                                        } catch (e) {
+                                          // Silent fail for auto-save
+                                        }
+                                      },
+                                      onSubmitted: (_) {
+                                        setState(() {
+                                          _isEditingName = false;
+                                        });
+                                      },
+                                    ),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(Icons.check, size: 20),
+                                    onPressed: () {
+                                      setState(() {
+                                        _isEditingName = false;
+                                      });
+                                    },
+                                    tooltip: 'Save',
+                                  ),
+                                ],
+                              )
+                            : GestureDetector(
+                                onTap: () {
+                                  setState(() {
+                                    _isEditingName = true;
+                                  });
+                                },
+                                child: MouseRegion(
+                                  cursor: SystemMouseCursors.text,
+                                  child: StreamBuilder<DocumentSnapshot>(
+                                    stream: widget.todo.reference.snapshots(),
+                                    builder: (context, snapshot) {
+                                      final data = snapshot.data?.data() as Map<String, dynamic>?;
+                                      final currentLocation = data != null ? data['location'] as String? : null;
+                                      
+                                      return Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            _nameController.text.isEmpty ? 'Untitled' : _nameController.text,
+                                            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              MouseRegion(
+                                                cursor: SystemMouseCursors.click,
+                                                child: GestureDetector(
+                                                  onTap: () => _selectDateTime(context),
+                                                  child: Row(
+                                                    mainAxisSize: MainAxisSize.min,
+                                                    children: [
+                                                      Icon(
+                                                        Icons.calendar_today,
+                                                        size: 14,
+                                                        color: _selectedDueDate != null
+                                                            ? Theme.of(context).colorScheme.primary
+                                                            : Colors.grey,
+                                                      ),
+                                                      const SizedBox(width: 4),
+                                                      Text(
+                                                        _selectedDueDate != null
+                                                            ? '${_selectedDueDate!.month}/${_selectedDueDate!.day}/${_selectedDueDate!.year} ${_selectedDueDate!.hour.toString().padLeft(2, '0')}:${_selectedDueDate!.minute.toString().padLeft(2, '0')}'
+                                                            : 'No due date',
+                                                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                                              color: _selectedDueDate != null
+                                                                  ? Theme.of(context).colorScheme.primary
+                                                                  : Colors.grey,
+                                                              fontStyle: _selectedDueDate == null
+                                                                  ? FontStyle.italic
+                                                                  : null,
+                                                            ),
+                                                      ),
+                                                      if (_selectedDueDate != null) ...[
+                                                        const SizedBox(width: 4),
+                                                        MouseRegion(
+                                                          cursor: SystemMouseCursors.click,
+                                                          child: GestureDetector(
+                                                            onTap: () {
+                                                              _clearDueDate();
+                                                            },
+                                                            child: Icon(
+                                                              Icons.close,
+                                                              size: 14,
+                                                              color: Colors.grey.shade600,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 12),
+                                              MouseRegion(
+                                                cursor: SystemMouseCursors.click,
+                                                child: GestureDetector(
+                                                  onTap: () => _showLocationDialog(context, currentLocation),
+                                                  child: Row(
+                                                    mainAxisSize: MainAxisSize.min,
+                                                    children: [
+                                                      Icon(
+                                                        Icons.location_on,
+                                                        size: 14,
+                                                        color: (currentLocation != null && currentLocation.isNotEmpty)
+                                                            ? Theme.of(context).colorScheme.primary
+                                                            : Colors.grey,
+                                                      ),
+                                                      const SizedBox(width: 4),
+                                                      Text(
+                                                        (currentLocation != null && currentLocation.isNotEmpty)
+                                                            ? currentLocation
+                                                            : 'No location',
+                                                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                                              color: (currentLocation != null && currentLocation.isNotEmpty)
+                                                                  ? Theme.of(context).colorScheme.primary
+                                                                  : Colors.grey,
+                                                              fontStyle: (currentLocation == null || currentLocation.isEmpty)
+                                                                  ? FontStyle.italic
+                                                                  : null,
+                                                            ),
+                                                        overflow: TextOverflow.ellipsis,
+                                                      ),
+                                                      if (currentLocation != null && currentLocation.isNotEmpty) ...[
+                                                        const SizedBox(width: 4),
+                                                        MouseRegion(
+                                                          cursor: SystemMouseCursors.click,
+                                                          child: GestureDetector(
+                                                            onTap: () async {
+                                                              await widget.todo.reference.update({'location': FieldValue.delete()});
+                                                            },
+                                                            child: Icon(
+                                                              Icons.close,
+                                                              size: 14,
+                                                              color: Colors.grey.shade600,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
                       ),
                     ],
                   ),
@@ -528,235 +984,6 @@ Future<bool> _requestNotificationPermission() async {
                             // Silent fail for auto-save
                           }
                         },
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              // Location Section
-              Card(
-                elevation: 2,
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.location_on,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                          const SizedBox(width: 12),
-                          Text(
-                            'Location',
-                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      StreamBuilder<DocumentSnapshot>(
-                        stream: widget.todo.reference.snapshots(),
-                        builder: (context, snapshot) {
-                          final data = snapshot.data?.data() as Map<String, dynamic>?;
-                          final currentLocation = data != null ? data['location'] as String? : null;
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (currentLocation != null && currentLocation.isNotEmpty)
-                                Container(
-                                  width: double.infinity,
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    color: Theme.of(context).colorScheme.surfaceContainerHigh,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      const Icon(Icons.place, size: 18),
-                                      const SizedBox(width: 8),
-                                      Expanded(child: Text(currentLocation)),
-                                    ],
-                                  ),
-                                )
-                              else
-                                Text(
-                                  'No location set',
-                                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                        color: Colors.grey,
-                                        fontStyle: FontStyle.italic,
-                                      ),
-                                ),
-                              const SizedBox(height: 12),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: TextField(
-                                      controller: _locationController,
-                                      decoration: const InputDecoration(
-                                        hintText: 'Enter a location',
-                                        border: OutlineInputBorder(),
-                                      ),
-                                      onSubmitted: (value) async {
-                                        final v = value.trim();
-                                        if (v.isEmpty) return;
-                                        try {
-                                          await widget.todo.reference.update({'location': v});
-                                          _locationController.clear();
-                                          if (mounted) {
-                                            ScaffoldMessenger.of(context).showSnackBar(
-                                              const SnackBar(content: Text('Location saved')),
-                                            );
-                                          }
-                                        } catch (_) {}
-                                      },
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  IconButton(
-                                    onPressed: () async {
-                                      final v = _locationController.text.trim();
-                                      if (v.isEmpty) return;
-                                      try {
-                                        await widget.todo.reference.update({'location': v});
-                                        _locationController.clear();
-                                        if (mounted) {
-                                          ScaffoldMessenger.of(context).showSnackBar(
-                                            const SnackBar(content: Text('Location saved')),
-                                          );
-                                        }
-                                      } catch (e) {
-                                        if (mounted) {
-                                          ScaffoldMessenger.of(context).showSnackBar(
-                                            SnackBar(content: Text('Error saving location: $e')),
-                                          );
-                                        }
-                                      }
-                                    },
-                                    icon: const Icon(Icons.save),
-                                    color: Theme.of(context).colorScheme.primary,
-                                    tooltip: 'Save location',
-                                  ),
-                                  const SizedBox(width: 4),
-                                  IconButton(
-                                    onPressed: () async {
-                                      try {
-                                        await widget.todo.reference.update({'location': FieldValue.delete()});
-                                        if (mounted) {
-                                          ScaffoldMessenger.of(context).showSnackBar(
-                                            const SnackBar(content: Text('Location cleared')),
-                                          );
-                                        }
-                                      } catch (e) {
-                                        if (mounted) {
-                                          ScaffoldMessenger.of(context).showSnackBar(
-                                            SnackBar(content: Text('Error clearing location: $e')),
-                                          );
-                                        }
-                                      }
-                                    },
-                                    icon: const Icon(Icons.clear),
-                                    color: Colors.redAccent,
-                                    tooltip: 'Clear location',
-                                  ),
-                                ],
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              // Due Date Section
-              Card(
-                elevation: 2,
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.calendar_today,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                          const SizedBox(width: 12),
-                          Text(
-                            'Due Date',
-                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      if (_selectedDueDate != null)
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: Theme.of(context).colorScheme.primaryContainer,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${_selectedDueDate!.month}/${_selectedDueDate!.day}/${_selectedDueDate!.year}',
-                                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      '${_selectedDueDate!.hour.toString().padLeft(2, '0')}:${_selectedDueDate!.minute.toString().padLeft(2, '0')}',
-                                      style: Theme.of(context).textTheme.bodyMedium,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        )
-                      else
-                        Text(
-                          'No due date set',
-                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: Colors.grey,
-                            fontStyle: FontStyle.italic,
-                          ),
-                        ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () => _selectDateTime(context),
-                              icon: Icon(_selectedDueDate != null ? Icons.edit : Icons.add),
-                              label: Text(_selectedDueDate != null ? 'Change' : 'Set Date'),
-                            ),
-                          ),
-                          if (_selectedDueDate != null) ...[
-                            const SizedBox(width: 8),
-                            OutlinedButton.icon(
-                              onPressed: _clearDueDate,
-                              icon: const Icon(Icons.clear),
-                              label: const Text('Clear'),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.red,
-                              ),
-                            ),
-                          ],
-                        ],
                       ),
                     ],
                   ),
@@ -1107,26 +1334,45 @@ Future<bool> _requestNotificationPermission() async {
                             ));
                           }
 
-                          return DropdownButtonFormField<String?>(
-                            decoration: const InputDecoration(
-                              border: OutlineInputBorder(),
-                              hintText: 'Select a category',
-                            ),
-                            value: _selectedCategoryId,
-                            items: items,
-                            onChanged: (value) async {
-                              if (value == '__create__') {
-                                await _showCreateCategoryDialog();
-                                return;
-                              }
-                              if (value == null) {
-                                await _assignCategory(null, null);
-                              } else {
-                                final doc = docs.firstWhere((d) => d.id == value);
-                                final colorValue = doc['colorValue'] as int?;
-                                await _assignCategory(value, colorValue);
-                              }
-                            },
+                          return Column(
+                            children: [
+                              DropdownButtonFormField<String?>(
+                                decoration: const InputDecoration(
+                                  border: OutlineInputBorder(),
+                                  hintText: 'Select a category',
+                                ),
+                                value: _selectedCategoryId,
+                                items: items,
+                                onChanged: (value) async {
+                                  if (value == '__create__') {
+                                    await _showCreateCategoryDialog();
+                                    return;
+                                  }
+                                  if (value == '__edit__') {
+                                    await _showEditCategoriesDialog();
+                                    return;
+                                  }
+                                  if (value == null) {
+                                    await _assignCategory(null, null);
+                                  } else {
+                                    final doc = docs.firstWhere((d) => d.id == value);
+                                    final colorValue = doc['colorValue'] as int?;
+                                    await _assignCategory(value, colorValue);
+                                  }
+                                },
+                              ),
+                              const SizedBox(height: 8),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton.icon(
+                                  onPressed: () async {
+                                    await _showEditCategoriesDialog();
+                                  },
+                                  icon: const Icon(Icons.edit, size: 18),
+                                  label: const Text('Edit categories'),
+                                ),
+                              ),
+                            ],
                           );
                         },
                       ),
@@ -1137,6 +1383,7 @@ Future<bool> _requestNotificationPermission() async {
             ],
           ),
         ),
+      ),
     );
 
   }
