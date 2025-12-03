@@ -5,6 +5,7 @@ import 'package:todo_app/data/model/todo.dart';
 import 'package:todo_app/data/model/subtask.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:timezone/timezone.dart' as tz;
+import 'package:url_launcher/url_launcher.dart';
 
 final flutterLocalNotificationsPlugin = FlutterLocalNotificationsPlugin();
 
@@ -27,6 +28,8 @@ class _DetailsPageState extends State<DetailsPage> {
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
   final TextEditingController _subtaskController = TextEditingController();
+
+  final TextEditingController _linkController = TextEditingController();
 
   // Available colors for tasks with their names
   final Map<String, Color> _availableColors = {
@@ -61,7 +64,46 @@ class _DetailsPageState extends State<DetailsPage> {
     _nameController.dispose();
     _descriptionController.dispose();
     _subtaskController.dispose();
+    _linkController.dispose();
     super.dispose();
+  }
+  Future<void> _addLink(String url) async {
+    if (url.trim().isEmpty) return;
+    try {
+      await widget.todo.reference.collection('links').add({
+        'url': url.trim(),
+        'createdAt': Timestamp.now(),
+      });
+      _linkController.clear();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Link added')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error adding link: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _deleteLink(DocumentReference reference) async {
+    try {
+      await reference.delete();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Link deleted')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error deleting link: $e')),
+        );
+      }
+    }
   }
 
 Future<void> _scheduleNotification(
@@ -589,6 +631,117 @@ Future<bool> _requestNotificationPermission() async {
                                     icon: const Icon(Icons.delete, color: Colors.red),
                                     onPressed: () {
                                       _deleteSubtask(subtask.reference);
+                                    },
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              // Links Section
+              Card(
+                elevation: 2,
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.link,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            'Links',
+                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _linkController,
+                              decoration: const InputDecoration(
+                                hintText: 'Paste a link (https://...)',
+                                border: OutlineInputBorder(),
+                              ),
+                              onSubmitted: (value) {
+                                _addLink(value);
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          IconButton(
+                            onPressed: () {
+                              _addLink(_linkController.text);
+                            },
+                            icon: const Icon(Icons.add_circle),
+                            color: Theme.of(context).colorScheme.primary,
+                            iconSize: 32,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      StreamBuilder<QuerySnapshot>(
+                        stream: widget.todo.reference
+                            .collection('links')
+                            .orderBy('createdAt')
+                            .snapshots(),
+                        builder: (context, snapshot) {
+                          if (snapshot.hasError) {
+                            return Text('Error: ${snapshot.error}');
+                          }
+                          if (snapshot.connectionState == ConnectionState.waiting) {
+                            return const Center(child: CircularProgressIndicator());
+                          }
+                          final links = snapshot.data?.docs ?? [];
+                          if (links.isEmpty) {
+                            return Text(
+                              'No links yet',
+                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                color: Colors.grey,
+                                fontStyle: FontStyle.italic,
+                              ),
+                            );
+                          }
+                          return Column(
+                            children: links.map((doc) {
+                              final url = doc['url'] as String? ?? '';
+                              return Card(
+                                margin: const EdgeInsets.only(bottom: 8),
+                                child: ListTile(
+                                  leading: const Icon(Icons.link),
+                                  title: InkWell(
+                                    child: Text(
+                                      url,
+                                      style: const TextStyle(
+                                        color: Colors.blue,
+                                        decoration: TextDecoration.underline,
+                                      ),
+                                    ),
+                                    onTap: () async {
+                                      final uri = Uri.tryParse(url);
+                                      if (uri != null && uri.isAbsolute) {
+                                        await launchUrl(uri, mode: LaunchMode.externalApplication);
+                                      }
+                                    },
+                                  ),
+                                  trailing: IconButton(
+                                    icon: const Icon(Icons.delete, color: Colors.red),
+                                    onPressed: () {
+                                      _deleteLink(doc.reference);
                                     },
                                   ),
                                 ),

@@ -39,7 +39,7 @@ class MainApp extends StatelessWidget {
         textTheme: GoogleFonts.robotoTextTheme().apply(bodyColor: Colors.white),
       ),
       themeMode: ThemeMode.system,
-      title: 'Todo App',
+      title: 'Veddpa',
       home: StreamBuilder(
         stream: FirebaseAuth.instance.authStateChanges(),
         builder: (context, asyncSnapshot) {
