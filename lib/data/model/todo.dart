@@ -11,6 +11,7 @@ class Todo {
   final Timestamp? dueAt;
   final bool? priority;
   final int? colorValue;
+  final String? categoryId;
 
   const Todo({
     required this.reference,
@@ -22,6 +23,7 @@ class Todo {
     this.dueAt,
     this.priority,
     this.colorValue,
+    this.categoryId,
   });
 
   factory Todo.fromFirestore(DocumentSnapshot doc) {
@@ -36,6 +38,7 @@ class Todo {
       dueAt: data['dueAt'] as Timestamp?,
       priority: data['priority'] as bool?,
       colorValue: data['colorValue'] as int?,
+      categoryId: data['categoryId'] as String?,
     );
   }
 
@@ -49,6 +52,7 @@ class Todo {
       if (dueAt != null) 'dueAt': dueAt,
       if (priority != null) 'priority': priority,
       if (colorValue != null) 'colorValue': colorValue,
+      if (categoryId != null) 'categoryId': categoryId,
     };
   }
 }

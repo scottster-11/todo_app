@@ -409,8 +409,8 @@ class _DetailsPageState extends State<DetailsPage> {
     }
     // Initialize priority state
     _isPriority = widget.todo.priority ?? false;
-    // Initialize color state
-    // (No local color state needed; using Firestore value directly where needed.)
+    // Initialize category state
+    _selectedCategoryId = widget.todo.categoryId;
     // Initialize name controller
     _nameController.text = widget.todo.text ?? '';
     // Initialize description controller
