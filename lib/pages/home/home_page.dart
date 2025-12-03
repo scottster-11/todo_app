@@ -142,21 +142,25 @@ class _HomePageState extends State<HomePage> {
       ),
       body: Column(
         children: [
-          TextField(
-            controller: _searchController,
-            decoration: InputDecoration(
-              labelText: 'Search...',
-              border: const OutlineInputBorder(),
-              suffixIcon: IconButton(
-                icon: Icon(_sortOrderDescending ? Icons.arrow_downward : Icons.arrow_upward),
-                onPressed: () {
-                  setState(() => _sortOrderDescending = !_sortOrderDescending);
-                  filterTodos();
-                },
+          Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: TextField(
+              controller: _searchController,
+              decoration: InputDecoration(
+                labelText: 'Search...',
+                border: const OutlineInputBorder(),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
+                suffixIcon: IconButton(
+                  icon: Icon(_sortOrderDescending ? Icons.arrow_downward : Icons.arrow_upward),
+                  onPressed: () {
+                    setState(() => _sortOrderDescending = !_sortOrderDescending);
+                    filterTodos();
+                  },
+                ),
               ),
+              onSubmitted: (_) => _addTodo(),
+              onChanged: (value) => filterTodos(),
             ),
-            onSubmitted: (_) => _addTodo(),
-            onChanged: (value) => filterTodos(),
           ),
           Expanded(
             child: ListView.builder(
@@ -292,34 +296,39 @@ class _HomePageState extends State<HomePage> {
               },
             ),
           ),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _todoController,
-                  decoration: const InputDecoration(
-                    labelText: 'Todo Title',
-                    border: OutlineInputBorder(),
-                  ),
-                  onSubmitted: (_) => _addTodo(),
-                ),
-              ),
-              const SizedBox(width: 8),
-              _isLoading
-                  ? const SizedBox(
-                      width: 48,
-                      height: 48,
-                      child: Center(
-                        child: CircularProgressIndicator(color: Colors.blue, strokeWidth: 2),
-                      ),
-                    )
-                  : IconButton(
-                      icon: const Icon(Icons.add, size: 32),
-                      color: Theme.of(context).colorScheme.primary,
-                      onPressed: _addTodo,
-                      tooltip: 'Add Todo',
+          Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _todoController,
+                    decoration: const InputDecoration(
+                      labelText: 'Todo Title',
+                      border: OutlineInputBorder(),
+                      contentPadding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
                     ),
-            ],
+                    onSubmitted: (_) => _addTodo(),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                _isLoading
+                    ? const SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: Center(
+                          child: CircularProgressIndicator(color: Colors.blue, strokeWidth: 2),
+                        ),
+                      )
+                    : IconButton(
+                        icon: const Icon(Icons.add, size: 32),
+                        color: Theme.of(context).colorScheme.primary,
+                        onPressed: _addTodo,
+                        tooltip: 'Add Todo',
+                      ),
+              ],
+            ),
           ),
         ],
       ),
