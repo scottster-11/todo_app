@@ -176,7 +176,7 @@ class _DetailsPageState extends State<DetailsPage> {
                 final docs = snapshot.data?.docs ?? [];
                 if (docs.isEmpty) {
                   return const Center(
-                    child: Text('No categories yet. Create one to get started!'),
+                    child: Text('No categories yet. Click "Create Category" below to get started!'),
                   );
                 }
                 return ListView.builder(
@@ -228,6 +228,14 @@ class _DetailsPageState extends State<DetailsPage> {
             ),
           ),
           actions: [
+            ElevatedButton.icon(
+              onPressed: () async {
+                Navigator.of(ctx).pop();
+                await _showCreateCategoryDialog();
+              },
+              icon: const Icon(Icons.add),
+              label: const Text('Create Category'),
+            ),
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
               child: const Text('Close'),
@@ -1475,40 +1483,29 @@ Future<bool> _requestNotificationPermission() async {
                             value: null,
                             child: Text('No category'),
                           ));
-                          if (docs.isEmpty) {
-                            items.add(const DropdownMenuItem<String?>(
-                              value: '__create__',
-                              child: Text('Create new category'),
-                            ));
-                          } else {
-                            for (final d in docs) {
-                              final name = d['name'] as String? ?? 'Unnamed';
-                              final colorValue = d['colorValue'] as int?;
-                              items.add(
-                                DropdownMenuItem<String?>(
-                                  value: d.id,
-                                  child: Row(
-                                    children: [
-                                      Container(
-                                        width: 24,
-                                        height: 24,
-                                        decoration: BoxDecoration(
-                                          color: colorValue != null ? Color(colorValue) : Colors.grey,
-                                          shape: BoxShape.circle,
-                                          border: Border.all(color: Colors.grey),
-                                        ),
+                          for (final d in docs) {
+                            final name = d['name'] as String? ?? 'Unnamed';
+                            final colorValue = d['colorValue'] as int?;
+                            items.add(
+                              DropdownMenuItem<String?>(
+                                value: d.id,
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 24,
+                                      height: 24,
+                                      decoration: BoxDecoration(
+                                        color: colorValue != null ? Color(colorValue) : Colors.grey,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(color: Colors.grey),
                                       ),
-                                      const SizedBox(width: 12),
-                                      Text(name),
-                                    ],
-                                  ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Text(name),
+                                  ],
                                 ),
-                              );
-                            }
-                            items.add(const DropdownMenuItem<String?>(
-                              value: '__create__',
-                              child: Text('Create new category'),
-                            ));
+                              ),
+                            );
                           }
 
                           return Column(
@@ -1521,14 +1518,6 @@ Future<bool> _requestNotificationPermission() async {
                                 value: _selectedCategoryId,
                                 items: items,
                                 onChanged: (value) async {
-                                  if (value == '__create__') {
-                                    await _showCreateCategoryDialog();
-                                    return;
-                                  }
-                                  if (value == '__edit__') {
-                                    await _showEditCategoriesDialog();
-                                    return;
-                                  }
                                   if (value == null) {
                                     await _assignCategory(null, null);
                                   } else {
