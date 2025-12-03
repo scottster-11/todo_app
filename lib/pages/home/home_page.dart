@@ -140,6 +140,7 @@ class _HomePageState extends State<HomePage> {
               itemBuilder: (context, index) {
                 final todo = _displayTodos[index];
                 final isCompleted = todo.completedAt != null;
+                final todoColor = todo.colorValue != null ? Color(todo.colorValue!) : null;
                 return InkWell(
                   onTap: () async {
                     if (!isCompleted) {
@@ -152,7 +153,19 @@ class _HomePageState extends State<HomePage> {
                       });
                     }
                   },
-                  child: ListTile(
+                  child: Container(
+                    decoration: todoColor != null
+                        ? BoxDecoration(
+                            border: Border(
+                              left: BorderSide(
+                                color: todoColor,
+                                width: 4,
+                              ),
+                            ),
+                            color: todoColor.withOpacity(0.1),
+                          )
+                        : null,
+                    child: ListTile(
                     leading: Checkbox(
                       value: isCompleted,
                       activeColor: Colors.deepPurple,
@@ -196,6 +209,7 @@ class _HomePageState extends State<HomePage> {
                         ),
                       ],
                     ),
+                  ),
                   ),
                 );
                 // ...existing code...

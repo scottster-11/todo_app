@@ -23,9 +23,19 @@ class DetailsPage extends StatefulWidget {
 class _DetailsPageState extends State<DetailsPage> {
   DateTime? _selectedDueDate;
   bool _isPriority = false;
+  Color? _selectedColor;
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
   final TextEditingController _subtaskController = TextEditingController();
+
+  // Available colors for tasks with their names
+  final Map<String, Color> _availableColors = {
+    'Red': const Color(0xFFFF5252),
+    'Blue': const Color(0xFF2196F3),
+    'Green': const Color(0xFF4CAF50),
+    'Orange': const Color(0xFFFF9800),
+    'Purple': const Color(0xFF9C27B0),
+  };
 
   @override
   void initState() {
@@ -36,6 +46,10 @@ class _DetailsPageState extends State<DetailsPage> {
     }
     // Initialize priority state
     _isPriority = widget.todo.priority ?? false;
+    // Initialize color state
+    if (widget.todo.colorValue != null) {
+      _selectedColor = Color(widget.todo.colorValue!);
+    }
     // Initialize name controller
     _nameController.text = widget.todo.text ?? '';
     // Initialize description controller
@@ -613,6 +627,95 @@ Future<bool> _requestNotificationPermission() async {
                       }
                     }
                   },
+                ),
+              ),
+              const SizedBox(height: 16),
+              // Color Section
+              Card(
+                elevation: 2,
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.palette,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            'Color',
+                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      DropdownButtonFormField<Color>(
+                        decoration: const InputDecoration(
+                          border: OutlineInputBorder(),
+                          hintText: 'Select a color',
+                        ),
+                        value: _selectedColor,
+                        items: [
+                          const DropdownMenuItem<Color>(
+                            value: null,
+                            child: Text('No color'),
+                          ),
+                          ..._availableColors.entries.map((entry) {
+                            return DropdownMenuItem<Color>(
+                              value: entry.value,
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 24,
+                                    height: 24,
+                                    decoration: BoxDecoration(
+                                      color: entry.value,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(color: Colors.grey),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Text(entry.key),
+                                ],
+                              ),
+                            );
+                          }).toList(),
+                        ],
+                        onChanged: (color) async {
+                          setState(() => _selectedColor = color);
+                          try {
+                            if (color == null) {
+                              await widget.todo.reference.update({
+                                'colorValue': FieldValue.delete(),
+                              });
+                            } else {
+                              await widget.todo.reference.update({
+                                'colorValue': color.value,
+                              });
+                            }
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(color == null ? 'Color removed' : 'Color updated'),
+                                ),
+                              );
+                            }
+                          } catch (e) {
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Error updating color: $e')),
+                              );
+                            }
+                          }
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
