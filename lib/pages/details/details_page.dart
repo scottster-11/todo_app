@@ -24,6 +24,7 @@ class DetailsPage extends StatefulWidget {
 class _DetailsPageState extends State<DetailsPage> {
   DateTime? _selectedDueDate;
   bool _isPriority = false;
+  bool _notificationsEnabled = false;
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
   final TextEditingController _subtaskController = TextEditingController();
@@ -32,6 +33,9 @@ class _DetailsPageState extends State<DetailsPage> {
   final TextEditingController _locationController = TextEditingController();
   
   bool _isEditingName = false;
+  bool _isDescriptionExpanded = false;
+  bool _isSubtasksExpanded = false;
+  bool _isLinksExpanded = false;
 
   // Available colors for tasks with their names
   final Map<String, Color> _availableColors = {
@@ -411,10 +415,44 @@ class _DetailsPageState extends State<DetailsPage> {
     _isPriority = widget.todo.priority ?? false;
     // Initialize category state
     _selectedCategoryId = widget.todo.categoryId;
+    // Load notifications enabled state
+    _loadNotificationsEnabledState();
     // Initialize name controller
     _nameController.text = widget.todo.text ?? '';
     // Initialize description controller
     _descriptionController.text = widget.todo.description ?? '';
+    // Load description expanded state from Firestore
+    _loadDescriptionExpandedState();
+  }
+
+  Future<void> _loadDescriptionExpandedState() async {
+    try {
+      final doc = await widget.todo.reference.get();
+      final data = doc.data() as Map<String, dynamic>?;
+      if (data != null && mounted) {
+        setState(() {
+          _isDescriptionExpanded = data['isDescriptionExpanded'] as bool? ?? false;
+          _isSubtasksExpanded = data['isSubtasksExpanded'] as bool? ?? false;
+          _isLinksExpanded = data['isLinksExpanded'] as bool? ?? false;
+        });
+      }
+    } catch (e) {
+      // Use default value if error
+    }
+  }
+
+  Future<void> _loadNotificationsEnabledState() async {
+    try {
+      final doc = await widget.todo.reference.get();
+      final data = doc.data() as Map<String, dynamic>?;
+      if (data != null && mounted) {
+        setState(() {
+          _notificationsEnabled = data['notificationsEnabled'] as bool? ?? false;
+        });
+      }
+    } catch (e) {
+      // Use default value if error
+    }
   }
 
   @override
@@ -564,22 +602,25 @@ Future<bool> _requestNotificationPermission() async {
 
   Future<void> _updateDueDate(DateTime dueDate) async {
     try {
-      final isGranted = await _requestNotificationPermission();
-
-      if (!isGranted) {
-                        _showPermissionDeniedSnackbar(context);
-                        return;
-                      }
-
-      await _initializeNotifications();
-      await _scheduleNotification(
-                        widget.todo.reference.id,
-                        dueDate,
-                        widget.todo.text ?? '',
-                      );
       await widget.todo.reference.update({
         'dueAt': Timestamp.fromDate(dueDate),
       });
+      
+      // Only schedule notification if notifications are enabled
+      if (_notificationsEnabled) {
+        final isGranted = await _requestNotificationPermission();
+        if (isGranted) {
+          await _initializeNotifications();
+          await _scheduleNotification(
+            widget.todo.reference.id,
+            dueDate,
+            widget.todo.text ?? '',
+          );
+        } else {
+          _showPermissionDeniedSnackbar(context);
+        }
+      }
+      
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Due date updated successfully')),
@@ -946,74 +987,124 @@ Future<bool> _requestNotificationPermission() async {
               // Description Section
               Card(
                 elevation: 2,
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.description,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                          const SizedBox(width: 12),
-                          Text(
-                            'Description',
-                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
+                child: Column(
+                  children: [
+                    InkWell(
+                      onTap: () async {
+                        setState(() {
+                          _isDescriptionExpanded = !_isDescriptionExpanded;
+                        });
+                        try {
+                          await widget.todo.reference.update({
+                            'isDescriptionExpanded': _isDescriptionExpanded,
+                          });
+                        } catch (e) {
+                          // Silent fail
+                        }
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.description,
+                              color: Theme.of(context).colorScheme.primary,
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      TextField(
-                        controller: _descriptionController,
-                        decoration: const InputDecoration(
-                          hintText: 'Add a description (optional)',
-                          border: OutlineInputBorder(),
+                            const SizedBox(width: 12),
+                            Text(
+                              'Description',
+                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const Spacer(),
+                            Icon(
+                              _isDescriptionExpanded
+                                  ? Icons.expand_less
+                                  : Icons.expand_more,
+                              color: Colors.grey,
+                            ),
+                          ],
                         ),
-                        maxLines: 5,
-                        minLines: 3,
-                        onChanged: (value) async {
-                          try {
-                            await widget.todo.reference.update({
-                              'description': value.isEmpty ? FieldValue.delete() : value,
-                            });
-                          } catch (e) {
-                            // Silent fail for auto-save
-                          }
-                        },
                       ),
-                    ],
-                  ),
+                    ),
+                    if (_isDescriptionExpanded)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16.0, 0, 16.0, 16.0),
+                        child: TextField(
+                          controller: _descriptionController,
+                          decoration: const InputDecoration(
+                            hintText: 'Add a description (optional)',
+                            border: OutlineInputBorder(),
+                          ),
+                          maxLines: 5,
+                          minLines: 3,
+                          onChanged: (value) async {
+                            try {
+                              await widget.todo.reference.update({
+                                'description': value.isEmpty ? FieldValue.delete() : value,
+                              });
+                            } catch (e) {
+                              // Silent fail for auto-save
+                            }
+                          },
+                        ),
+                      ),
+                  ],
                 ),
               ),
               const SizedBox(height: 16),
               // Subtasks Section
               Card(
                 elevation: 2,
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.checklist,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                          const SizedBox(width: 12),
-                          Text(
-                            'Subtasks',
-                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
+                child: Column(
+                  children: [
+                    InkWell(
+                      onTap: () async {
+                        setState(() {
+                          _isSubtasksExpanded = !_isSubtasksExpanded;
+                        });
+                        try {
+                          await widget.todo.reference.update({
+                            'isSubtasksExpanded': _isSubtasksExpanded,
+                          });
+                        } catch (e) {
+                          // Silent fail
+                        }
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.checklist,
+                              color: Theme.of(context).colorScheme.primary,
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 12),
+                            Text(
+                              'Subtasks',
+                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const Spacer(),
+                            Icon(
+                              _isSubtasksExpanded
+                                  ? Icons.expand_less
+                                  : Icons.expand_more,
+                              color: Colors.grey,
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 16),
+                    ),
+                    if (_isSubtasksExpanded)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16.0, 0, 16.0, 16.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                      const SizedBox(height: 0),
                       // Subtask input field
                       Row(
                         children: [
@@ -1112,35 +1203,64 @@ Future<bool> _requestNotificationPermission() async {
                           );
                         },
                       ),
-                    ],
-                  ),
+                          ],
+                        ),
+                      ),
+                  ],
                 ),
               ),
               const SizedBox(height: 16),
               // Links Section
               Card(
                 elevation: 2,
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.link,
-                            color: Theme.of(context).colorScheme.primary,
-                          ),
-                          const SizedBox(width: 12),
-                          Text(
-                            'Links',
-                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
+                child: Column(
+                  children: [
+                    InkWell(
+                      onTap: () async {
+                        setState(() {
+                          _isLinksExpanded = !_isLinksExpanded;
+                        });
+                        try {
+                          await widget.todo.reference.update({
+                            'isLinksExpanded': _isLinksExpanded,
+                          });
+                        } catch (e) {
+                          // Silent fail
+                        }
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.link,
+                              color: Theme.of(context).colorScheme.primary,
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 12),
+                            Text(
+                              'Links',
+                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const Spacer(),
+                            Icon(
+                              _isLinksExpanded
+                                  ? Icons.expand_less
+                                  : Icons.expand_more,
+                              color: Colors.grey,
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 16),
+                    ),
+                    if (_isLinksExpanded)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16.0, 0, 16.0, 16.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                      const SizedBox(height: 0),
                       Row(
                         children: [
                           Expanded(
@@ -1223,37 +1343,94 @@ Future<bool> _requestNotificationPermission() async {
                           );
                         },
                       ),
-                    ],
-                  ),
+                          ],
+                        ),
+                      ),
+                  ],
                 ),
               ),
               const SizedBox(height: 16),
-              // Priority Section
-              Card(
-                elevation: 2,
-                child: CheckboxListTile(
-                  secondary: const Icon(Icons.priority_high),
-                  title: const Text('High Priority'),
-                  value: _isPriority,
-                  onChanged: (value) async {
-                    if (value == null) return;
-                    setState(() => _isPriority = value);
-                    try {
-                      await widget.todo.reference.update({'priority': value});
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(value ? 'Marked as high priority' : 'Priority removed')),
-                        );
-                      }
-                    } catch (e) {
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Error updating priority: $e')),
-                        );
-                      }
-                    }
-                  },
-                ),
+              // Priority and Notifications Section
+              Row(
+                children: [
+                  Expanded(
+                    child: Card(
+                      elevation: 2,
+                      child: CheckboxListTile(
+                        secondary: const Icon(Icons.priority_high),
+                        title: const Text('Priority'),
+                        value: _isPriority,
+                        onChanged: (value) async {
+                          if (value == null) return;
+                          setState(() => _isPriority = value);
+                          try {
+                            await widget.todo.reference.update({'priority': value});
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(value ? 'Marked as high priority' : 'Priority removed')),
+                              );
+                            }
+                          } catch (e) {
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Error updating priority: $e')),
+                              );
+                            }
+                          }
+                        },
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Card(
+                      elevation: 2,
+                      child: CheckboxListTile(
+                        secondary: const Icon(Icons.notifications),
+                        title: const Text('Notify'),
+                        value: _notificationsEnabled,
+                        onChanged: (value) async {
+                          if (value == null) return;
+                          
+                          // If enabling notifications and there's a due date, request permission
+                          if (value && _selectedDueDate != null) {
+                            final isGranted = await _requestNotificationPermission();
+                            if (!isGranted) {
+                              _showPermissionDeniedSnackbar(context);
+                              return;
+                            }
+                            // Schedule notification for existing due date
+                            await _initializeNotifications();
+                            await _scheduleNotification(
+                              widget.todo.reference.id,
+                              _selectedDueDate!,
+                              widget.todo.text ?? '',
+                            );
+                          } else if (!value) {
+                            // Cancel notification if disabling
+                            await flutterLocalNotificationsPlugin.cancel(widget.todo.reference.id.hashCode);
+                          }
+                          
+                          setState(() => _notificationsEnabled = value);
+                          try {
+                            await widget.todo.reference.update({'notificationsEnabled': value});
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(value ? 'Notifications enabled' : 'Notifications disabled')),
+                              );
+                            }
+                          } catch (e) {
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Error updating notifications: $e')),
+                              );
+                            }
+                          }
+                        },
+                      ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 16),
               // Category Section

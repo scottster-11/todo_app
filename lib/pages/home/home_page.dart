@@ -224,8 +224,17 @@ class _HomePageState extends State<HomePage> {
                       subtitle: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (todo.createdAt != null)
-                            Text(DateFormat.yMMMd().format(todo.createdAt!.toDate().toLocal())),
+                          if (todo.dueAt != null)
+                            Row(
+                              children: [
+                                const Icon(Icons.calendar_today, size: 16, color: Colors.grey),
+                                const SizedBox(width: 4),
+                                Text(
+                                  DateFormat.yMMMd().add_jm().format(todo.dueAt!.toDate().toLocal()),
+                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey[700]),
+                                ),
+                              ],
+                            ),
                           FutureBuilder<DocumentSnapshot>(
                             future: todo.reference.get(),
                             builder: (context, snapshot) {
