@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
 import 'package:todo_app/pages/details/details_page.dart';
 import 'package:todo_app/pages/profile/profile_page.dart';
+import 'package:todo_app/pages/calendar/calendar_page.dart';
 import '../../data/model/todo.dart';
 
 class HomePage extends StatefulWidget {
@@ -93,6 +94,18 @@ class _HomePageState extends State<HomePage> {
       appBar: AppBar(
         title: const Text('Home Page'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.calendar_today),
+            tooltip: 'Calendar',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const CalendarPage(),
+                ),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.person),
             tooltip: 'Profile',

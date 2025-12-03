@@ -659,7 +659,7 @@ Future<bool> _requestNotificationPermission() async {
                           border: OutlineInputBorder(),
                           hintText: 'Select a color',
                         ),
-                        value: _selectedColor,
+                        initialValue: _selectedColor,
                         items: [
                           const DropdownMenuItem<Color>(
                             value: null,
@@ -684,7 +684,7 @@ Future<bool> _requestNotificationPermission() async {
                                 ],
                               ),
                             );
-                          }).toList(),
+                          }),
                         ],
                         onChanged: (color) async {
                           setState(() => _selectedColor = color);
