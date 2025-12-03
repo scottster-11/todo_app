@@ -29,6 +29,7 @@ class _DetailsPageState extends State<DetailsPage> {
   final TextEditingController _subtaskController = TextEditingController();
 
   final TextEditingController _linkController = TextEditingController();
+  final TextEditingController _locationController = TextEditingController();
 
   // Available colors for tasks with their names
   final Map<String, Color> _availableColors = {
@@ -169,6 +170,7 @@ class _DetailsPageState extends State<DetailsPage> {
     _descriptionController.dispose();
     _subtaskController.dispose();
     _linkController.dispose();
+    _locationController.dispose();
     super.dispose();
   }
   Future<void> _addLink(String url) async {
@@ -484,6 +486,7 @@ Future<bool> _requestNotificationPermission() async {
                 ),
               ),
               const SizedBox(height: 16),
+              
               // Description Section
               Card(
                 elevation: 2,
@@ -524,6 +527,145 @@ Future<bool> _requestNotificationPermission() async {
                           } catch (e) {
                             // Silent fail for auto-save
                           }
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              // Location Section
+              Card(
+                elevation: 2,
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.location_on,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            'Location',
+                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      StreamBuilder<DocumentSnapshot>(
+                        stream: widget.todo.reference.snapshots(),
+                        builder: (context, snapshot) {
+                          final data = snapshot.data?.data() as Map<String, dynamic>?;
+                          final currentLocation = data != null ? data['location'] as String? : null;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (currentLocation != null && currentLocation.isNotEmpty)
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const Icon(Icons.place, size: 18),
+                                      const SizedBox(width: 8),
+                                      Expanded(child: Text(currentLocation)),
+                                    ],
+                                  ),
+                                )
+                              else
+                                Text(
+                                  'No location set',
+                                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                        color: Colors.grey,
+                                        fontStyle: FontStyle.italic,
+                                      ),
+                                ),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: TextField(
+                                      controller: _locationController,
+                                      decoration: const InputDecoration(
+                                        hintText: 'Enter a location',
+                                        border: OutlineInputBorder(),
+                                      ),
+                                      onSubmitted: (value) async {
+                                        final v = value.trim();
+                                        if (v.isEmpty) return;
+                                        try {
+                                          await widget.todo.reference.update({'location': v});
+                                          _locationController.clear();
+                                          if (mounted) {
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              const SnackBar(content: Text('Location saved')),
+                                            );
+                                          }
+                                        } catch (_) {}
+                                      },
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  IconButton(
+                                    onPressed: () async {
+                                      final v = _locationController.text.trim();
+                                      if (v.isEmpty) return;
+                                      try {
+                                        await widget.todo.reference.update({'location': v});
+                                        _locationController.clear();
+                                        if (mounted) {
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            const SnackBar(content: Text('Location saved')),
+                                          );
+                                        }
+                                      } catch (e) {
+                                        if (mounted) {
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            SnackBar(content: Text('Error saving location: $e')),
+                                          );
+                                        }
+                                      }
+                                    },
+                                    icon: const Icon(Icons.save),
+                                    color: Theme.of(context).colorScheme.primary,
+                                    tooltip: 'Save location',
+                                  ),
+                                  const SizedBox(width: 4),
+                                  IconButton(
+                                    onPressed: () async {
+                                      try {
+                                        await widget.todo.reference.update({'location': FieldValue.delete()});
+                                        if (mounted) {
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            const SnackBar(content: Text('Location cleared')),
+                                          );
+                                        }
+                                      } catch (e) {
+                                        if (mounted) {
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            SnackBar(content: Text('Error clearing location: $e')),
+                                          );
+                                        }
+                                      }
+                                    },
+                                    icon: const Icon(Icons.clear),
+                                    color: Colors.redAccent,
+                                    tooltip: 'Clear location',
+                                  ),
+                                ],
+                              ),
+                            ],
+                          );
                         },
                       ),
                     ],
