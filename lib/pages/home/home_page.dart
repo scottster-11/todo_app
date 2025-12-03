@@ -171,14 +171,29 @@ class _HomePageState extends State<HomePage> {
                       activeColor: Colors.deepPurple,
                       onChanged: null, // Disable direct tap on checkbox
                     ),
-                    title: Text(
-                      todo.text ?? '',
-                      style: isCompleted
-                          ? const TextStyle(
-                              decoration: TextDecoration.lineThrough,
+                    title: Row(
+                      children: [
+                        if (todo.priority == true)
+                          const Padding(
+                            padding: EdgeInsets.only(right: 4),
+                            child: Icon(
+                              Icons.priority_high_outlined,
                               color: Colors.grey,
-                            )
-                          : null,
+                              size: 20,
+                            ),
+                          ),
+                        Expanded(
+                          child: Text(
+                            todo.text ?? '',
+                            style: isCompleted
+                                ? const TextStyle(
+                                    decoration: TextDecoration.lineThrough,
+                                    color: Colors.grey,
+                                  )
+                                : null,
+                          ),
+                        ),
+                      ],
                     ),
                     subtitle: todo.createdAt != null
                         ? Text(DateFormat.yMMMd().format(todo.createdAt!.toDate().toLocal()))
