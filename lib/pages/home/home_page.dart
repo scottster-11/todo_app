@@ -30,6 +30,7 @@ class _HomePageState extends State<HomePage> {
   String? _filterCategoryId;
   bool? _filterPriority;
   DateTime? _filterDueBefore;
+  bool? _filterCompleted; // null=All, true=Completed, false=Not Completed
   
   // Sort state
   String _sortBy = 'dueDate'; // 'dueDate', 'category', 'priority'
@@ -50,6 +51,12 @@ class _HomePageState extends State<HomePage> {
             // Priority filter
             if (_filterPriority != null && (todo.priority ?? false) != _filterPriority) {
               return false;
+            }
+            
+            // Completed filter
+            if (_filterCompleted != null) {
+              final isCompleted = todo.completedAt != null;
+              if (isCompleted != _filterCompleted) return false;
             }
             
             // Due before date filter
@@ -177,6 +184,7 @@ class _HomePageState extends State<HomePage> {
     String? tempCategoryId = _filterCategoryId;
     bool? tempPriority = _filterPriority;
     DateTime? tempDueBefore = _filterDueBefore;
+    bool? tempCompleted = _filterCompleted;
     String tempSortBy = _sortBy;
     bool tempSortOrderDescending = _sortOrderDescending;
     
@@ -289,6 +297,32 @@ class _HomePageState extends State<HomePage> {
                               },
                             ),
                             const SizedBox(height: 16),
+                            const Text('Filter by Completed:', style: TextStyle(fontWeight: FontWeight.bold)),
+                            RadioListTile<bool?>(
+                              title: const Text('All'),
+                              value: null,
+                              groupValue: tempCompleted,
+                              onChanged: (value) {
+                                setDialogState(() => tempCompleted = value);
+                              },
+                            ),
+                            RadioListTile<bool?>(
+                              title: const Text('Completed'),
+                              value: true,
+                              groupValue: tempCompleted,
+                              onChanged: (value) {
+                                setDialogState(() => tempCompleted = value);
+                              },
+                            ),
+                            RadioListTile<bool?>(
+                              title: const Text('Not Completed'),
+                              value: false,
+                              groupValue: tempCompleted,
+                              onChanged: (value) {
+                                setDialogState(() => tempCompleted = value);
+                              },
+                            ),
+                            const SizedBox(height: 16),
                             const Text('Filter by Due Date:', style: TextStyle(fontWeight: FontWeight.bold)),
                             const SizedBox(height: 8),
                             Row(
@@ -386,6 +420,7 @@ class _HomePageState extends State<HomePage> {
                         tempCategoryId = null;
                         tempPriority = null;
                         tempDueBefore = null;
+                        tempCompleted = null;
                       });
                     },
                     child: const Text('Clear Filters'),
@@ -400,6 +435,7 @@ class _HomePageState extends State<HomePage> {
                         _filterCategoryId = tempCategoryId;
                         _filterPriority = tempPriority;
                         _filterDueBefore = tempDueBefore;
+                        _filterCompleted = tempCompleted;
                         _sortBy = tempSortBy;
                         _sortOrderDescending = tempSortOrderDescending;
                       });
@@ -481,7 +517,7 @@ class _HomePageState extends State<HomePage> {
                 suffixIcon: IconButton(
                   icon: Icon(
                     Icons.tune,
-                    color: (_filterCategoryId != null || _filterPriority != null || _filterDueBefore != null)
+                    color: (_filterCategoryId != null || _filterPriority != null || _filterDueBefore != null || _filterCompleted != null)
                         ? Theme.of(context).colorScheme.primary
                         : null,
                   ),
