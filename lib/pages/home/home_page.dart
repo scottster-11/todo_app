@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:todo_app/pages/details/details_page.dart';
 import 'package:todo_app/pages/profile/profile_page.dart';
 import 'package:todo_app/pages/calendar/calendar_page.dart';
+import 'package:todo_app/pages/settings/settings_page.dart';
 import '../../data/model/todo.dart';
 
 class HomePage extends StatefulWidget {
@@ -92,7 +93,7 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Home Page'),
+        title: const Text('Veddpa'),
         actions: [
           IconButton(
             icon: const Icon(Icons.calendar_today),
@@ -114,6 +115,18 @@ class _HomePageState extends State<HomePage> {
                 context,
                 MaterialPageRoute(
                   builder: (context) => const ProfilePage(),
+                ),
+              );
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.settings),
+            tooltip: 'Settings',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const SettingsPage(),
                 ),
               );
             },
@@ -267,7 +280,7 @@ class _HomePageState extends State<HomePage> {
                     )
                   : IconButton(
                       icon: const Icon(Icons.add, size: 32),
-                      color: Colors.deepPurple,
+                      color: Theme.of(context).colorScheme.primary,
                       onPressed: _addTodo,
                       tooltip: 'Add Todo',
                     ),

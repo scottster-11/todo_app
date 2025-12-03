@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:todo_app/pages/home/home_page.dart';
 import 'package:todo_app/pages/sign_in/sign_in_page.dart';
 import 'package:timezone/data/latest.dart' as tz;
+import 'package:todo_app/theme/app_theme.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,36 +28,40 @@ class MainApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorSchemeSeed: Colors.deepPurple,
-        textTheme: GoogleFonts.robotoTextTheme(),
-      ),
-      darkTheme: ThemeData(
-        brightness: Brightness.dark,
-        colorSchemeSeed: const Color.fromARGB(255, 173, 147, 216),
-        textTheme: GoogleFonts.robotoTextTheme().apply(bodyColor: Colors.white),
-      ),
-      themeMode: ThemeMode.system,
-      title: 'Veddpa',
-      home: StreamBuilder(
-        stream: FirebaseAuth.instance.authStateChanges(),
-        builder: (context, asyncSnapshot) {
-          if (asyncSnapshot.connectionState == ConnectionState.waiting) {
-            return const Scaffold(
-              body: Center(child: CircularProgressIndicator()),
-            );
-          }
-          if (asyncSnapshot.hasData && asyncSnapshot.data != null) {
-            // User is signed in
-            return const HomePage();
-            
-          }
-          // User is not signed in
-          return SignInPage();
-        }
-      )
+    return ValueListenableBuilder<Color>(
+      valueListenable: AppTheme.accentColor,
+      builder: (context, seed, _) {
+        return MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            colorSchemeSeed: seed,
+            textTheme: GoogleFonts.robotoTextTheme(),
+            useMaterial3: true,
+          ),
+          darkTheme: ThemeData(
+            brightness: Brightness.dark,
+            colorSchemeSeed: seed,
+            textTheme: GoogleFonts.robotoTextTheme().apply(bodyColor: Colors.white),
+            useMaterial3: true,
+          ),
+          themeMode: ThemeMode.system,
+          title: 'Veddpa',
+          home: StreamBuilder(
+            stream: FirebaseAuth.instance.authStateChanges(),
+            builder: (context, asyncSnapshot) {
+              if (asyncSnapshot.connectionState == ConnectionState.waiting) {
+                return const Scaffold(
+                  body: Center(child: CircularProgressIndicator()),
+                );
+              }
+              if (asyncSnapshot.hasData && asyncSnapshot.data != null) {
+                return const HomePage();
+              }
+              return SignInPage();
+            },
+          ),
+        );
+      },
     );
   }
 }

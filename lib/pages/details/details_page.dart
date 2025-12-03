@@ -24,7 +24,6 @@ class DetailsPage extends StatefulWidget {
 class _DetailsPageState extends State<DetailsPage> {
   DateTime? _selectedDueDate;
   bool _isPriority = false;
-  Color? _selectedColor;
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
   final TextEditingController _subtaskController = TextEditingController();
@@ -51,7 +50,6 @@ class _DetailsPageState extends State<DetailsPage> {
     });
     setState(() {
       _selectedCategoryId = doc.id;
-      _selectedColor = color;
     });
     await widget.todo.reference.update({
       'categoryId': doc.id,
@@ -67,7 +65,6 @@ class _DetailsPageState extends State<DetailsPage> {
   Future<void> _assignCategory(String? categoryId, int? colorValue) async {
     setState(() {
       _selectedCategoryId = categoryId;
-      _selectedColor = colorValue != null ? Color(colorValue) : null;
     });
     await widget.todo.reference.update({
       if (categoryId == null) 'categoryId': FieldValue.delete() else 'categoryId': categoryId,
@@ -159,9 +156,7 @@ class _DetailsPageState extends State<DetailsPage> {
     // Initialize priority state
     _isPriority = widget.todo.priority ?? false;
     // Initialize color state
-    if (widget.todo.colorValue != null) {
-      _selectedColor = Color(widget.todo.colorValue!);
-    }
+    // (No local color state needed; using Firestore value directly where needed.)
     // Initialize name controller
     _nameController.text = widget.todo.text ?? '';
     // Initialize description controller
