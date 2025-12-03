@@ -25,17 +25,101 @@ class _HomePageState extends State<HomePage> {
   List<Todo> _serverTodos = [];
   List<Todo> _displayTodos = [];
   bool _sortOrderDescending = true;
+  
+  // Filter state
+  String? _filterCategoryId;
+  bool? _filterPriority;
+  DateTime? _filterDueBefore;
+  
+  // Sort state
+  String _sortBy = 'dueDate'; // 'dueDate', 'category', 'priority'
 
   void filterTodos() {
     final filter = _searchController.text;
-    setState(
-      () => _displayTodos = _serverTodos.where((todo) => todo.text?.contains(filter) == true).toList()
-        ..sort(
-          (a, b) => _sortOrderDescending
-              ? (b.createdAt ?? Timestamp.now()).compareTo(a.createdAt ?? Timestamp.now())
-              : (a.createdAt ?? Timestamp.now()).compareTo(b.createdAt ?? Timestamp.now()),
-        ),
-    );
+    setState(() {
+      _displayTodos = _serverTodos
+          .where((todo) {
+            // Text search filter
+            if (!todo.text!.contains(filter)) return false;
+            
+            // Category filter
+            if (_filterCategoryId != null && todo.categoryId != _filterCategoryId) {
+              return false;
+            }
+            
+            // Priority filter
+            if (_filterPriority != null && (todo.priority ?? false) != _filterPriority) {
+              return false;
+            }
+            
+            // Due before date filter
+            if (_filterDueBefore != null) {
+              if (todo.dueAt == null) return false;
+              final dueDate = todo.dueAt!.toDate();
+              if (!dueDate.isBefore(_filterDueBefore!)) return false;
+            }
+            
+            return true;
+          })
+          .toList();
+      
+      // Sort with tiebreakers: priority, then earlier due date, then alphabetical
+      _displayTodos.sort((a, b) {
+        int cmp;
+        
+        // Primary sort
+        if (_sortBy == 'category') {
+          final aCat = a.categoryId ?? '';
+          final bCat = b.categoryId ?? '';
+          cmp = aCat.compareTo(bCat);
+        } else if (_sortBy == 'priority') {
+          final aPri = a.priority ?? false;
+          final bPri = b.priority ?? false;
+          cmp = bPri.toString().compareTo(aPri.toString()); // true before false
+        } else { // 'dueDate'
+          final aDue = a.dueAt;
+          final bDue = b.dueAt;
+          if (aDue == null && bDue == null) {
+            cmp = 0;
+          } else if (aDue == null) {
+            cmp = 1; // a after b
+          } else if (bDue == null) {
+            cmp = -1; // a before b
+          } else {
+            cmp = aDue.compareTo(bDue);
+          }
+        }
+        
+        // Tiebreaker 1: priority (high priority first)
+        if (cmp == 0) {
+          final aPri = a.priority ?? false;
+          final bPri = b.priority ?? false;
+          cmp = bPri.toString().compareTo(aPri.toString());
+        }
+        
+        // Tiebreaker 2: due date (earlier first, nulls last)
+        if (cmp == 0) {
+          final aDue = a.dueAt;
+          final bDue = b.dueAt;
+          if (aDue == null && bDue == null) {
+            cmp = 0;
+          } else if (aDue == null) {
+            cmp = 1;
+          } else if (bDue == null) {
+            cmp = -1;
+          } else {
+            cmp = aDue.compareTo(bDue);
+          }
+        }
+        
+        // Tiebreaker 3: alphabetical
+        if (cmp == 0) {
+          cmp = (a.text ?? '').compareTo(b.text ?? '');
+        }
+        
+        return _sortOrderDescending ? -cmp : cmp;
+      });
+    });
   }
 
   bool _isLoading = false;
@@ -87,6 +171,250 @@ class _HomePageState extends State<HomePage> {
     _searchController.dispose();
     _serverTodosStream?.cancel();
     super.dispose();
+  }
+
+  void _showFilterAndSortMenu(BuildContext context) async {
+    String? tempCategoryId = _filterCategoryId;
+    bool? tempPriority = _filterPriority;
+    DateTime? tempDueBefore = _filterDueBefore;
+    String tempSortBy = _sortBy;
+    bool tempSortOrderDescending = _sortOrderDescending;
+    
+    await showDialog(
+      context: context,
+      builder: (ctx) {
+        return DefaultTabController(
+          length: 2,
+          child: StatefulBuilder(
+            builder: (context, setDialogState) {
+              return AlertDialog(
+                title: Column(
+                  children: [
+                    const Text('Filter & Sort'),
+                    const SizedBox(height: 8),
+                    TabBar(
+                      tabs: [
+                        Tab(icon: Icon(Icons.filter_list), text: 'Filter'),
+                        Tab(icon: Icon(Icons.sort), text: 'Sort'),
+                      ],
+                      labelColor: Theme.of(context).colorScheme.primary,
+                      unselectedLabelColor: Colors.grey,
+                    ),
+                  ],
+                ),
+                content: SizedBox(
+                  width: double.maxFinite,
+                  height: 400,
+                  child: TabBarView(
+                    children: [
+                      // Filter Tab
+                      SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Filter by Category:', style: TextStyle(fontWeight: FontWeight.bold)),
+                            StreamBuilder<QuerySnapshot>(
+                              stream: FirebaseFirestore.instance.collection('categories').orderBy('createdAt').snapshots(),
+                              builder: (context, snapshot) {
+                                if (!snapshot.hasData) {
+                                  return const Center(child: CircularProgressIndicator());
+                                }
+                                final categories = snapshot.data!.docs;
+                                return Column(
+                                  children: [
+                                    RadioListTile<String?>(
+                                      title: const Text('All'),
+                                      value: null,
+                                      groupValue: tempCategoryId,
+                                      onChanged: (value) {
+                                        setDialogState(() => tempCategoryId = value);
+                                      },
+                                    ),
+                                    ...categories.map((doc) {
+                                      final name = doc['name'] as String? ?? 'Unnamed';
+                                      final colorValue = doc['colorValue'] as int?;
+                                      final color = colorValue != null ? Color(colorValue) : Colors.grey;
+                                      return RadioListTile<String?>(
+                                        title: Row(
+                                          children: [
+                                            Container(
+                                              width: 16,
+                                              height: 16,
+                                              decoration: BoxDecoration(
+                                                color: color,
+                                                shape: BoxShape.circle,
+                                                border: Border.all(color: Colors.grey),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Text(name),
+                                          ],
+                                        ),
+                                        value: doc.id,
+                                        groupValue: tempCategoryId,
+                                        onChanged: (value) {
+                                          setDialogState(() => tempCategoryId = value);
+                                        },
+                                      );
+                                    }),
+                                  ],
+                                );
+                              },
+                            ),
+                            const SizedBox(height: 16),
+                            const Text('Filter by Priority:', style: TextStyle(fontWeight: FontWeight.bold)),
+                            RadioListTile<bool?>(
+                              title: const Text('All'),
+                              value: null,
+                              groupValue: tempPriority,
+                              onChanged: (value) {
+                                setDialogState(() => tempPriority = value);
+                              },
+                            ),
+                            RadioListTile<bool?>(
+                              title: const Text('High Priority'),
+                              value: true,
+                              groupValue: tempPriority,
+                              onChanged: (value) {
+                                setDialogState(() => tempPriority = value);
+                              },
+                            ),
+                            RadioListTile<bool?>(
+                              title: const Text('Normal Priority'),
+                              value: false,
+                              groupValue: tempPriority,
+                              onChanged: (value) {
+                                setDialogState(() => tempPriority = value);
+                              },
+                            ),
+                            const SizedBox(height: 16),
+                            const Text('Filter by Due Date:', style: TextStyle(fontWeight: FontWeight.bold)),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    tempDueBefore != null
+                                        ? 'Due before: ${DateFormat.yMMMd().format(tempDueBefore!)}'
+                                        : 'No date filter',
+                                    style: const TextStyle(fontSize: 14),
+                                  ),
+                                ),
+                                if (tempDueBefore != null)
+                                  IconButton(
+                                    icon: const Icon(Icons.clear, size: 20),
+                                    onPressed: () {
+                                      setDialogState(() => tempDueBefore = null);
+                                    },
+                                    tooltip: 'Clear date',
+                                  ),
+                              ],
+                            ),
+                            ElevatedButton.icon(
+                              icon: const Icon(Icons.calendar_today),
+                              label: const Text('Select Date'),
+                              onPressed: () async {
+                                final date = await showDatePicker(
+                                  context: context,
+                                  initialDate: tempDueBefore ?? DateTime.now(),
+                                  firstDate: DateTime(2000),
+                                  lastDate: DateTime(2100),
+                                );
+                                if (date != null) {
+                                  setDialogState(() => tempDueBefore = date);
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                      // Sort Tab
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Sort By:', style: TextStyle(fontWeight: FontWeight.bold)),
+                          RadioListTile<String>(
+                            title: const Text('Due Date'),
+                            value: 'dueDate',
+                            groupValue: tempSortBy,
+                            onChanged: (value) {
+                              setDialogState(() => tempSortBy = value!);
+                            },
+                          ),
+                          RadioListTile<String>(
+                            title: const Text('Category'),
+                            value: 'category',
+                            groupValue: tempSortBy,
+                            onChanged: (value) {
+                              setDialogState(() => tempSortBy = value!);
+                            },
+                          ),
+                          RadioListTile<String>(
+                            title: const Text('Priority'),
+                            value: 'priority',
+                            groupValue: tempSortBy,
+                            onChanged: (value) {
+                              setDialogState(() => tempSortBy = value!);
+                            },
+                          ),
+                          const SizedBox(height: 16),
+                          const Text('Sort Order:', style: TextStyle(fontWeight: FontWeight.bold)),
+                          SwitchListTile(
+                            title: Text(tempSortOrderDescending ? 'Descending' : 'Ascending'),
+                            secondary: Icon(tempSortOrderDescending ? Icons.arrow_downward : Icons.arrow_upward),
+                            value: tempSortOrderDescending,
+                            onChanged: (value) {
+                              setDialogState(() => tempSortOrderDescending = value);
+                            },
+                          ),
+                          const SizedBox(height: 16),
+                          const Text(
+                            'Tiebreakers: priority → due date → alphabetical',
+                            style: TextStyle(fontSize: 12, color: Colors.grey),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () {
+                      setDialogState(() {
+                        tempCategoryId = null;
+                        tempPriority = null;
+                        tempDueBefore = null;
+                      });
+                    },
+                    child: const Text('Clear Filters'),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('Cancel'),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      setState(() {
+                        _filterCategoryId = tempCategoryId;
+                        _filterPriority = tempPriority;
+                        _filterDueBefore = tempDueBefore;
+                        _sortBy = tempSortBy;
+                        _sortOrderDescending = tempSortOrderDescending;
+                      });
+                      Navigator.pop(ctx);
+                      filterTodos();
+                    },
+                    child: const Text('Apply'),
+                  ),
+                ],
+              );
+            },
+          ),
+        );
+      },
+    );
   }
 
   @override
@@ -151,11 +479,14 @@ class _HomePageState extends State<HomePage> {
                 border: const OutlineInputBorder(),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
                 suffixIcon: IconButton(
-                  icon: Icon(_sortOrderDescending ? Icons.arrow_downward : Icons.arrow_upward),
-                  onPressed: () {
-                    setState(() => _sortOrderDescending = !_sortOrderDescending);
-                    filterTodos();
-                  },
+                  icon: Icon(
+                    Icons.tune,
+                    color: (_filterCategoryId != null || _filterPriority != null || _filterDueBefore != null)
+                        ? Theme.of(context).colorScheme.primary
+                        : null,
+                  ),
+                  onPressed: () => _showFilterAndSortMenu(context),
+                  tooltip: 'Filter & Sort',
                 ),
               ),
               onSubmitted: (_) => _addTodo(),
