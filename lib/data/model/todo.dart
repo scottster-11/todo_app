@@ -8,6 +8,7 @@ class Todo {
   final Timestamp? createdAt;
   final Timestamp? completedAt;
   final Timestamp? dueAt;
+  final bool? priority;
 
   const Todo({
     required this.reference,
@@ -16,6 +17,7 @@ class Todo {
     required this.createdAt,
     this.completedAt,
     this.dueAt,
+    this.priority,
   });
 
   factory Todo.fromFirestore(DocumentSnapshot doc) {
@@ -27,6 +29,7 @@ class Todo {
       createdAt: data['createdAt'] as Timestamp?,
       completedAt: data['completedAt'] as Timestamp?,
       dueAt: data['dueAt'] as Timestamp?,
+      priority: data['priority'] as bool?,
     );
   }
 
@@ -37,6 +40,7 @@ class Todo {
       'createdAt': createdAt,
       if (completedAt != null) 'completedAt': completedAt,
       if (dueAt != null) 'dueAt': dueAt,
+      if (priority != null) 'priority': priority,
     };
   }
 }

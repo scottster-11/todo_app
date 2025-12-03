@@ -21,6 +21,7 @@ class DetailsPage extends StatefulWidget {
 
 class _DetailsPageState extends State<DetailsPage> {
   DateTime? _selectedDueDate;
+  bool _isPriority = false;
 
   @override
   void initState() {
@@ -29,6 +30,8 @@ class _DetailsPageState extends State<DetailsPage> {
     if (widget.todo.dueAt != null) {
       _selectedDueDate = widget.todo.dueAt!.toDate();
     }
+    // Initialize priority state
+    _isPriority = widget.todo.priority ?? false;
   }
 
 Future<void> _scheduleNotification(
@@ -216,6 +219,32 @@ Future<bool> _requestNotificationPermission() async {
                         )
                       : null,
                   onTap: () => _selectDateTime(context),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Card(
+                child: CheckboxListTile(
+                  secondary: const Icon(Icons.priority_high),
+                  title: const Text('High Priority'),
+                  value: _isPriority,
+                  onChanged: (value) async {
+                    if (value == null) return;
+                    setState(() => _isPriority = value);
+                    try {
+                      await widget.todo.reference.update({'priority': value});
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(value ? 'Marked as high priority' : 'Priority removed')),
+                        );
+                      }
+                    } catch (e) {
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Error updating priority: $e')),
+                        );
+                      }
+                    }
+                  },
                 ),
               ),
               const SizedBox(height: 16),
