@@ -96,8 +96,15 @@ class _SignInPageState extends State<SignInPage> {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    const Spacer(),
-                    const SizedBox(height: 48),
+                    const SizedBox(height: 16),
+                    Center(
+                      child: Image.asset(
+                        'appicon.png',
+                        height: 120,
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+                    const SizedBox(height: 32),
                     TextField(
                       controller: _emailController,
                       decoration: InputDecoration(
