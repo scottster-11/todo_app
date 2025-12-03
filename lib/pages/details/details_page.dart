@@ -272,7 +272,7 @@ class _DetailsPageState extends State<DetailsPage> {
                       border: OutlineInputBorder(),
                       hintText: 'Select a color',
                     ),
-                    value: selectedDialogColor,
+                    initialValue: selectedDialogColor,
                     items: _availableColors.entries.map((entry) {
                       return DropdownMenuItem<Color>(
                         value: entry.value,
@@ -1515,7 +1515,7 @@ Future<bool> _requestNotificationPermission() async {
                                   border: OutlineInputBorder(),
                                   hintText: 'Select a category',
                                 ),
-                                value: _selectedCategoryId,
+                                initialValue: _selectedCategoryId,
                                 items: items,
                                 onChanged: (value) async {
                                   if (value == null) {
