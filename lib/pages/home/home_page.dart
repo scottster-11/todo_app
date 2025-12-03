@@ -127,7 +127,6 @@ class _HomePageState extends State<HomePage> {
               itemBuilder: (context, index) {
                 final todo = _displayTodos[index];
                 final isCompleted = todo.completedAt != null;
-                final isPriority = todo.priority == true;
                 return InkWell(
                   onTap: () async {
                     if (!isCompleted) {
@@ -141,17 +140,10 @@ class _HomePageState extends State<HomePage> {
                     }
                   },
                   child: ListTile(
-                    leading: Stack(
-                      alignment: Alignment.topRight,
-                      children: [
-                        Checkbox(
-                          value: isCompleted,
-                          activeColor: Colors.deepPurple,
-                          onChanged: null, // Disable direct tap on checkbox
-                        ),
-                        if (isPriority)
-                          const Icon(Icons.priority_high, color: Colors.redAccent, size: 18),
-                      ],
+                    leading: Checkbox(
+                      value: isCompleted,
+                      activeColor: Colors.deepPurple,
+                      onChanged: null, // Disable direct tap on checkbox
                     ),
                     title: Text(
                       todo.text ?? '',
@@ -160,12 +152,7 @@ class _HomePageState extends State<HomePage> {
                               decoration: TextDecoration.lineThrough,
                               color: Colors.grey,
                             )
-                          : (isPriority
-                              ? const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.redAccent,
-                                )
-                              : null),
+                          : null,
                     ),
                     subtitle: todo.createdAt != null
                         ? Text(DateFormat.yMMMd().format(todo.createdAt!.toDate().toLocal()))

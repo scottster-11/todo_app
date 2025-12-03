@@ -2,6 +2,7 @@ import 'package:app_settings/app_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:todo_app/data/model/todo.dart';
+import 'package:todo_app/data/model/subtask.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:timezone/timezone.dart' as tz;
 
@@ -22,6 +23,9 @@ class DetailsPage extends StatefulWidget {
 class _DetailsPageState extends State<DetailsPage> {
   DateTime? _selectedDueDate;
   bool _isPriority = false;
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _descriptionController = TextEditingController();
+  final TextEditingController _subtaskController = TextEditingController();
 
   @override
   void initState() {
@@ -32,6 +36,18 @@ class _DetailsPageState extends State<DetailsPage> {
     }
     // Initialize priority state
     _isPriority = widget.todo.priority ?? false;
+    // Initialize name controller
+    _nameController.text = widget.todo.text ?? '';
+    // Initialize description controller
+    _descriptionController.text = widget.todo.description ?? '';
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _descriptionController.dispose();
+    _subtaskController.dispose();
+    super.dispose();
   }
 
 Future<void> _scheduleNotification(
@@ -185,44 +201,396 @@ Future<bool> _requestNotificationPermission() async {
     }
   }
 
+  Future<void> _addSubtask(String text) async {
+    if (text.trim().isEmpty) return;
+    try {
+      await widget.todo.reference.collection('subtasks').add({
+        'text': text,
+        'isCompleted': false,
+        'createdAt': Timestamp.now(),
+      });
+      _subtaskController.clear();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Subtask added')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error adding subtask: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _deleteSubtask(DocumentReference reference) async {
+    try {
+      await reference.delete();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Subtask deleted')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error deleting subtask: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _toggleSubtaskCompletion(DocumentReference reference, bool isCompleted) async {
+    try {
+      await reference.update({'isCompleted': !isCompleted});
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error updating subtask: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _updateSubtaskText(DocumentReference reference, String newText) async {
+    if (newText.trim().isEmpty) return;
+    try {
+      await reference.update({'text': newText});
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error updating subtask: $e')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title:  Text(widget.todo.text ?? ''),
+        appBar: AppBar(
+          title: const Text('Todo Details'),
         ),
-        body: Padding(
+        body: SingleChildScrollView(
           padding: const EdgeInsets.all(16.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Due Date',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 16),
+              // Todo Name Section
               Card(
-                child: ListTile(
-                  leading: const Icon(Icons.calendar_today),
-                  title: Text(
-                    _selectedDueDate != null
-                        ? '${_selectedDueDate!.month}/${_selectedDueDate!.day}/${_selectedDueDate!.year} at ${_selectedDueDate!.hour.toString().padLeft(2, '0')}:${_selectedDueDate!.minute.toString().padLeft(2, '0')}'
-                        : 'No due date set',
+                elevation: 2,
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.edit_note,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            'Todo Name',
+                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: _nameController,
+                        decoration: const InputDecoration(
+                          hintText: 'Enter todo name',
+                          border: OutlineInputBorder(),
+                        ),
+                        maxLines: 1,
+                        onChanged: (value) async {
+                          if (value.trim().isEmpty) return;
+                          try {
+                            await widget.todo.reference.update({
+                              'text': value,
+                            });
+                          } catch (e) {
+                            // Silent fail for auto-save
+                          }
+                        },
+                      ),
+                    ],
                   ),
-                  trailing: _selectedDueDate != null
-                      ? IconButton(
-                          icon: const Icon(Icons.clear),
-                          onPressed: _clearDueDate,
-                        )
-                      : null,
-                  onTap: () => _selectDateTime(context),
                 ),
               ),
               const SizedBox(height: 16),
+              // Description Section
               Card(
+                elevation: 2,
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.description,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            'Description',
+                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: _descriptionController,
+                        decoration: const InputDecoration(
+                          hintText: 'Add a description (optional)',
+                          border: OutlineInputBorder(),
+                        ),
+                        maxLines: 5,
+                        minLines: 3,
+                        onChanged: (value) async {
+                          try {
+                            await widget.todo.reference.update({
+                              'description': value.isEmpty ? FieldValue.delete() : value,
+                            });
+                          } catch (e) {
+                            // Silent fail for auto-save
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              // Due Date Section
+              Card(
+                elevation: 2,
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.calendar_today,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            'Due Date',
+                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      if (_selectedDueDate != null)
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.primaryContainer,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${_selectedDueDate!.month}/${_selectedDueDate!.day}/${_selectedDueDate!.year}',
+                                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '${_selectedDueDate!.hour.toString().padLeft(2, '0')}:${_selectedDueDate!.minute.toString().padLeft(2, '0')}',
+                                      style: Theme.of(context).textTheme.bodyMedium,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        Text(
+                          'No due date set',
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: Colors.grey,
+                            fontStyle: FontStyle.italic,
+                          ),
+                        ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () => _selectDateTime(context),
+                              icon: Icon(_selectedDueDate != null ? Icons.edit : Icons.add),
+                              label: Text(_selectedDueDate != null ? 'Change' : 'Set Date'),
+                            ),
+                          ),
+                          if (_selectedDueDate != null) ...[
+                            const SizedBox(width: 8),
+                            OutlinedButton.icon(
+                              onPressed: _clearDueDate,
+                              icon: const Icon(Icons.clear),
+                              label: const Text('Clear'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.red,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              // Subtasks Section
+              Card(
+                elevation: 2,
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.checklist,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            'Subtasks',
+                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      // Subtask input field
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _subtaskController,
+                              decoration: const InputDecoration(
+                                hintText: 'Add a subtask',
+                                border: OutlineInputBorder(),
+                              ),
+                              onSubmitted: (value) {
+                                _addSubtask(value);
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          IconButton(
+                            onPressed: () {
+                              _addSubtask(_subtaskController.text);
+                            },
+                            icon: const Icon(Icons.add_circle),
+                            color: Theme.of(context).colorScheme.primary,
+                            iconSize: 32,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      // Subtasks list
+                      StreamBuilder<QuerySnapshot>(
+                        stream: widget.todo.reference
+                            .collection('subtasks')
+                            .orderBy('createdAt')
+                            .snapshots(),
+                        builder: (context, snapshot) {
+                          if (snapshot.hasError) {
+                            return Text('Error: ${snapshot.error}');
+                          }
+
+                          if (snapshot.connectionState == ConnectionState.waiting) {
+                            return const Center(child: CircularProgressIndicator());
+                          }
+
+                          final subtasks = snapshot.data?.docs ?? [];
+
+                          if (subtasks.isEmpty) {
+                            return Text(
+                              'No subtasks yet',
+                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                color: Colors.grey,
+                                fontStyle: FontStyle.italic,
+                              ),
+                            );
+                          }
+
+                          return Column(
+                            children: subtasks.map((doc) {
+                              final subtask = Subtask.fromFirestore(doc);
+                              return Card(
+                                margin: const EdgeInsets.only(bottom: 8),
+                                child: ListTile(
+                                  leading: Checkbox(
+                                    value: subtask.isCompleted,
+                                    onChanged: (value) {
+                                      _toggleSubtaskCompletion(
+                                        subtask.reference,
+                                        subtask.isCompleted,
+                                      );
+                                    },
+                                  ),
+                                  title: TextField(
+                                    controller: TextEditingController(text: subtask.text),
+                                    decoration: const InputDecoration(
+                                      border: InputBorder.none,
+                                    ),
+                                    style: TextStyle(
+                                      decoration: subtask.isCompleted
+                                          ? TextDecoration.lineThrough
+                                          : null,
+                                      color: subtask.isCompleted
+                                          ? Colors.grey
+                                          : null,
+                                    ),
+                                    onSubmitted: (newText) {
+                                      _updateSubtaskText(subtask.reference, newText);
+                                    },
+                                  ),
+                                  trailing: IconButton(
+                                    icon: const Icon(Icons.delete, color: Colors.red),
+                                    onPressed: () {
+                                      _deleteSubtask(subtask.reference);
+                                    },
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              // Priority Section
+              Card(
+                elevation: 2,
                 child: CheckboxListTile(
                   secondary: const Icon(Icons.priority_high),
                   title: const Text('High Priority'),
@@ -246,12 +614,6 @@ Future<bool> _requestNotificationPermission() async {
                     }
                   },
                 ),
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton.icon(
-                onPressed: () => _selectDateTime(context),
-                icon: const Icon(Icons.edit_calendar),
-                label: Text(_selectedDueDate != null ? 'Change Due Date' : 'Set Due Date'),
               ),
             ],
           ),
