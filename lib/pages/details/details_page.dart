@@ -40,6 +40,115 @@ class _DetailsPageState extends State<DetailsPage> {
     'Purple': const Color(0xFF9C27B0),
   };
 
+  String? _selectedCategoryId;
+
+  Future<void> _createCategory(String name, Color color) async {
+    final categories = FirebaseFirestore.instance.collection('categories');
+    final doc = await categories.add({
+      'name': name.trim(),
+      'colorValue': color.value,
+      'createdAt': Timestamp.now(),
+    });
+    setState(() {
+      _selectedCategoryId = doc.id;
+      _selectedColor = color;
+    });
+    await widget.todo.reference.update({
+      'categoryId': doc.id,
+      'colorValue': color.value,
+    });
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Category created and assigned')),
+      );
+    }
+  }
+
+  Future<void> _assignCategory(String? categoryId, int? colorValue) async {
+    setState(() {
+      _selectedCategoryId = categoryId;
+      _selectedColor = colorValue != null ? Color(colorValue) : null;
+    });
+    await widget.todo.reference.update({
+      if (categoryId == null) 'categoryId': FieldValue.delete() else 'categoryId': categoryId,
+      if (colorValue == null) 'colorValue': FieldValue.delete() else 'colorValue': colorValue,
+    });
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(categoryId == null ? 'Category removed' : 'Category updated')),
+      );
+    }
+  }
+
+  Future<void> _showCreateCategoryDialog() async {
+    final TextEditingController nameController = TextEditingController();
+    Color? selectedDialogColor;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          title: const Text('Create New Category'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameController,
+                decoration: const InputDecoration(
+                  labelText: 'Category Name',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<Color>(
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                  hintText: 'Select a color',
+                ),
+                items: _availableColors.entries.map((entry) {
+                  return DropdownMenuItem<Color>(
+                    value: entry.value,
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            color: entry.value,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.grey),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(entry.key),
+                      ],
+                    ),
+                  );
+                }).toList(),
+                onChanged: (c) => selectedDialogColor = c,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final name = nameController.text.trim();
+                if (name.isEmpty || selectedDialogColor == null) return;
+                Navigator.of(ctx).pop();
+                await _createCategory(name, selectedDialogColor!);
+              },
+              child: const Text('Create'),
+            ),
+          ],
+        );
+      },
+    );
+    nameController.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -783,7 +892,7 @@ Future<bool> _requestNotificationPermission() async {
                 ),
               ),
               const SizedBox(height: 16),
-              // Color Section
+              // Category Section
               Card(
                 elevation: 2,
                 child: Padding(
@@ -799,7 +908,7 @@ Future<bool> _requestNotificationPermission() async {
                           ),
                           const SizedBox(width: 12),
                           Text(
-                            'Color',
+                            'Category',
                             style: Theme.of(context).textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.bold,
                             ),
@@ -807,64 +916,81 @@ Future<bool> _requestNotificationPermission() async {
                         ],
                       ),
                       const SizedBox(height: 16),
-                      DropdownButtonFormField<Color>(
-                        decoration: const InputDecoration(
-                          border: OutlineInputBorder(),
-                          hintText: 'Select a color',
-                        ),
-                        initialValue: _selectedColor,
-                        items: [
-                          const DropdownMenuItem<Color>(
+                      StreamBuilder<QuerySnapshot>(
+                        stream: FirebaseFirestore.instance
+                            .collection('categories')
+                            .orderBy('createdAt')
+                            .snapshots(),
+                        builder: (context, snapshot) {
+                          if (snapshot.hasError) {
+                            return Text('Error: ${snapshot.error}');
+                          }
+                          if (snapshot.connectionState == ConnectionState.waiting) {
+                            return const Center(child: CircularProgressIndicator());
+                          }
+                          final docs = snapshot.data?.docs ?? [];
+                          final items = <DropdownMenuItem<String?>>[];
+                          items.add(const DropdownMenuItem<String?>(
                             value: null,
-                            child: Text('No color'),
-                          ),
-                          ..._availableColors.entries.map((entry) {
-                            return DropdownMenuItem<Color>(
-                              value: entry.value,
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 24,
-                                    height: 24,
-                                    decoration: BoxDecoration(
-                                      color: entry.value,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(color: Colors.grey),
-                                    ),
+                            child: Text('No category'),
+                          ));
+                          if (docs.isEmpty) {
+                            items.add(const DropdownMenuItem<String?>(
+                              value: '__create__',
+                              child: Text('Create new category'),
+                            ));
+                          } else {
+                            for (final d in docs) {
+                              final name = d['name'] as String? ?? 'Unnamed';
+                              final colorValue = d['colorValue'] as int?;
+                              items.add(
+                                DropdownMenuItem<String?>(
+                                  value: d.id,
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 24,
+                                        height: 24,
+                                        decoration: BoxDecoration(
+                                          color: colorValue != null ? Color(colorValue) : Colors.grey,
+                                          shape: BoxShape.circle,
+                                          border: Border.all(color: Colors.grey),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Text(name),
+                                    ],
                                   ),
-                                  const SizedBox(width: 12),
-                                  Text(entry.key),
-                                ],
-                              ),
-                            );
-                          }),
-                        ],
-                        onChanged: (color) async {
-                          setState(() => _selectedColor = color);
-                          try {
-                            if (color == null) {
-                              await widget.todo.reference.update({
-                                'colorValue': FieldValue.delete(),
-                              });
-                            } else {
-                              await widget.todo.reference.update({
-                                'colorValue': color.value,
-                              });
-                            }
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(color == null ? 'Color removed' : 'Color updated'),
                                 ),
                               );
                             }
-                          } catch (e) {
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('Error updating color: $e')),
-                              );
-                            }
+                            items.add(const DropdownMenuItem<String?>(
+                              value: '__create__',
+                              child: Text('Create new category'),
+                            ));
                           }
+
+                          return DropdownButtonFormField<String?>(
+                            decoration: const InputDecoration(
+                              border: OutlineInputBorder(),
+                              hintText: 'Select a category',
+                            ),
+                            value: _selectedCategoryId,
+                            items: items,
+                            onChanged: (value) async {
+                              if (value == '__create__') {
+                                await _showCreateCategoryDialog();
+                                return;
+                              }
+                              if (value == null) {
+                                await _assignCategory(null, null);
+                              } else {
+                                final doc = docs.firstWhere((d) => d.id == value);
+                                final colorValue = doc['colorValue'] as int?;
+                                await _assignCategory(value, colorValue);
+                              }
+                            },
+                          );
                         },
                       ),
                     ],
